@@ -34,7 +34,7 @@ serial log) for the report.
 | FR5e | Released survives a reboot | **(ESP32)** After FR5c press the EN button. | Serial says "Fire ball RELEASED"; dashboard still red until *Re-arm ball* (asks if the ball was hung). | ☐ |
 | FR5f | Test fire keeps the ball | **(ESP32)** Simulator → *Test fire* without the tick, then with *Drop the real fire ball*. | Without: buzzer, lid locked, ball stays. With: ball drops. The tick is gone afterwards. | ☐ |
 | FR5g | Offline rules | **(ESP32)** Bin full, stop Apache for 5 min, hold a hand at the lid. Then a flame. | After 5 min the lid opens for the hand. The fire still locks it and drops the ball. | ☐ |
-| FR5h | Servos and power | **(ESP32)** Open and close the lid 20 times, drop the ball 5 times, on the power bank. | No reset (Serial never prints the start line again), Wi-Fi stays connected. | ☐ |
+| FR5h | Servos and power | **(ESP32)** Open and close the lid 20 times, drop the ball 5 times, on the power bank + the 18650 power board. | No reset (Serial never prints the start line again), Wi-Fi stays connected. | ☐ |
 | FR2c | Old firmware still works | **(sim)** Send the API test reading below (no `lid`, `ball`). | 200; the card shows no lid panel. | ☐ |
 | FR6 | Emergency notifications | **(sim)** Enable email/WhatsApp in `config.php`, press *Settings → Send test alert*, then run *Fire* once. Then *Gas leak*. | Test message arrives. Fire: **one** message with bin, location, Maps link, temperature, time, 9999; event log "Alert: Sent". Gas leak: **no** message, amber banner only. | ☐ |
 | FR7 | Dashboard display | **(sim)** Open the dashboard. | Fill %, location on the map, state, temperature, humidity, gas, fan, buzzer, last seen are shown. | ☐ |

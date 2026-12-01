@@ -182,8 +182,8 @@ How alerts behave:
    `status`, `lid open`, `lid close`, `ball drop` (asks for YES), `ball arm`, `hand`.
 
 Pins (report Table 2.2): TRIG 19, ECHO 18 (divider), MQ-2 AO 34 (divider), flame DO 27,
-DHT22 4, relay IN 26 (fan on when LOW), buzzer 25, hand sensor TRIG 23 / ECHO 22 (divider), lid servo
-33, ball servo 13. Change them in `config.h`.
+DHT22 4, relay 26 (through a 2N2222, fan on when HIGH), buzzer 25 (through a 2N2222, on when HIGH),
+hand sensor TRIG 23 / ECHO 22 (divider), lid servo 33, ball servo 13. Change them in `config.h`.
 
 **Lid** (checked all the time, most important first)
 1. FIRE: closed and locked. Nothing opens it, not even the dashboard.
@@ -198,9 +198,11 @@ only measured while the lid is closed.
 
 **Fire ball**: the alarm (buzzer, fan off, lid locked, upload) starts on the first fire sign. The ball
 drops only when the fire is **confirmed**: flame seen for 3 s (short flickers allowed), or the
-temperature limit, or a sudden rise. One wrong sensor reading never drops it. It drops once; "released"
-is saved in flash. Hang a new ball, then press **Re-arm ball** on the dashboard (not during a fire).
-Both servos never move at the same time.
+temperature limit, or a sudden rise. One wrong sensor reading never drops it. In practice hold a flame
+about 5 s (the sensor's own glitch filter adds a little). It drops once; "released" is saved in flash.
+Hang a new ball, then press **Re-arm ball** on the dashboard (not during a fire). Re-arming only
+changes the status: the servo already went back to the armed angle right after the drop, so it does
+not move. Both servos never move at the same time.
 
 **Calibrating**
 - **Servo angles**: find them with `t5_lid` and `t6_ball` (WIRING.md) and put them in `config.h`.
@@ -211,18 +213,22 @@ Both servos never move at the same time.
   the first 60 s), read the gas values on the Serial Monitor, then set the threshold well above them
   (Settings → Thresholds). The bin gets new thresholds in its next upload reply and saves them in
   flash.
-- **Buzzer**: if it sounds when it should be quiet, your module is "low level trigger": set
-  `BUZZER_ON_LEVEL` to `LOW` in `config.h`.
+- **Buzzer**: driven through a 2N2222, so it sounds when the pin is HIGH (`BUZZER_ON_LEVEL HIGH`).
+  Without the transistor, a "low level trigger" module needs `LOW`.
 - **MQ-2**: wire **AO** (through the divider) to GPIO34, not DO. The blue knob only changes DO, so
-  it does not change the gas number. Clean air reads about 300–500. Test with one short spray of
-  deodorant / air freshener (butane propellant) about 10 cm away; it should jump to 1000–2500.
-  An empty lighter often gives nothing.
+  it does not change the gas number. With our MQ-2 and divider, clean air reads **0** (below what the
+  ESP32 can measure); that is normal. Unlit lighter gas raised it to about 1000. The default gas
+  threshold (1800) still has to be set from a longer test with real numbers.
 - **Flame sensor**: DO to GPIO27; turn its knob until the DO-LED is off in normal light and comes
   on with a flame. A TV remote pointed at it (infrared) also triggers it.
 
 **Hardware notes**
-- The relay is a **5 V** relay module (JQC3F-05VDC). On 3.3 V many of these click weakly or not at
-  all. If the fan does not switch, move the relay **VCC to the 5 V rail** (IN stays on GPIO26).
+- Power: power bank → ESP32 over USB; two 18650s → a 5 V / 3.3 V power board for the servos, HC-SR04s,
+  MQ-2, relay, buzzer and fan. Grounds joined. Servos have their own wires from the power board (not
+  through the breadboard). Details in WIRING.md.
+- The relay is a **5 V** relay module (JQC3F-05VDC). A 3.3 V pin cannot switch it directly (on the
+  ESP32's 3.3 V it does not hold, on 5 V it never turns off), so GPIO26 drives it through a **2N2222**
+  and 1 kΩ, with relay VCC on 5 V: `RELAY_ON_LEVEL HIGH`.
 - The safety logic (fan, buzzer, lid, fire ball) runs on the ESP32 and does not need Wi-Fi. The network
   has its own task on the other core, so a slow server never stops it. If Wi-Fi is down the unit keeps
   reacting and retries the connection every 15 s.
@@ -381,7 +387,9 @@ self-signed certificate. For the ESP32 the certificate should name the laptop IP
 | ESP32 serial: `connection refused` / `connection lost` | wrong `SERVER_URL` IP, Apache stopped, or firewall. Check Settings → ESP32 connection, test the URL from a phone |
 | ESP32 serial: `invalid token` | `DEVICE_TOKEN` / `BIN_ID` do not match Settings → Bins |
 | ESP32 serial: `REJECTED (400)` | a sensor sends an impossible value; the reply says which |
-| ESP32 resets or Wi-Fi drops when a servo moves | servo current: feed the 5 V bus from the second USB port of the power bank (first remove the wire from VIN's rail to the bus, join the grounds) and add 470 µF. See WIRING.md |
+| ESP32 resets or Wi-Fi drops when a servo moves | servo current: servos on their own wires from the power board, 18650s charged, grounds joined. See WIRING.md |
+| XAMPP MySQL "shutdown unexpectedly", port 3306 in use | another MySQL is running (for example WAMP). Stop it, then start MySQL in XAMPP |
+| Fire alert: "gateway not running" | start `start-wa-gateway.bat` (project folder) before testing |
 | Lid or ball buttons missing | the bin has not reported a lid: flash firmware 1.3.0 |
 | Lid does not open for a hand | bin full (locked) or FIRE; type `status` and `hand` on the Serial Monitor |
 | Command "not picked up in time" | the bin was offline or busy for 2 min; send it again |

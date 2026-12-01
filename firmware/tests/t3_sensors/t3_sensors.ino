@@ -29,8 +29,11 @@ void loop() {
   if (flame) sawFlame = true; else sawClear = true;
 
   Serial.printf("gas %4d %-9s| flame %-3s | T %.1f C | H %.0f %%\n", gas, warm ? "" : "(warm-up)", flame ? "YES" : "no", t, h);
-  Serial.printf("   MQ-2  : %s\n", gas <= 5 ? "FAIL: 0, check AO and R1/R2" : gas >= 4090 ? "FAIL: at the top, check R1/R2"
-                                 : !warm ? "wait" : gasMax - gasMin > 300 ? "PASS" : "spray air freshener 10 cm away");
+  // 0 in clean air can be normal: below about 0.15 V the ESP32 reads 0 (AO ~0.4 V -> ~0.27 V after R1/R2).
+  Serial.printf("   MQ-2  : %s\n", gas >= 4090 ? "FAIL: at the top, check R1/R2"
+                                 : !warm ? "wait" : gasMax - gasMin > 300 ? "PASS"
+                                 : gas <= 5 ? "0 (normal in clean air): spray air freshener 10 cm away. Still 0? check AO and R1/R2"
+                                 : "spray air freshener 10 cm away");
   Serial.printf("   Flame : %s\n", sawFlame && sawClear ? "PASS" : sawFlame ? "always YES: turn the knob, avoid sunlight" : "point a TV remote at it");
   Serial.printf("   DHT22 : %s\n", isnan(t) || isnan(h) ? "FAIL: no answer, check DAT, VCC and GND" : t > -10 && t < 60 ? "PASS" : "FAIL: value makes no sense");
   delay(2000);

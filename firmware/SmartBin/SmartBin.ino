@@ -159,6 +159,12 @@ void updateBuzzer(uint32_t now) {
   digitalWrite(PIN_BUZZER, sound ? BUZZER_ON_LEVEL : !BUZZER_ON_LEVEL);
 }
 
+static_assert(LID_CLOSED_DEG   >= SERVO_LOW_DEG && LID_CLOSED_DEG   <= SERVO_HIGH_DEG &&
+              LID_OPEN_DEG     >= SERVO_LOW_DEG && LID_OPEN_DEG     <= SERVO_HIGH_DEG &&
+              BALL_ARMED_DEG   >= SERVO_LOW_DEG && BALL_ARMED_DEG   <= SERVO_HIGH_DEG &&
+              BALL_RELEASE_DEG >= SERVO_LOW_DEG && BALL_RELEASE_DEG <= SERVO_HIGH_DEG,
+              "config.h: servo angles must stay inside SERVO_LOW_DEG .. SERVO_HIGH_DEG");
+
 // Where the lid is
 bool lidIsClosed() { return lidPos == LID_CLOSED_DEG; }
 bool lidMoving() {
@@ -673,7 +679,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
-  // Outputs OFF first thing (the relay is active LOW, so drive it HIGH right away).
+  // Outputs OFF first thing (setFan(false) drives the relay pin to its OFF level right away).
   // pinMode comes first: this ESP32 core ignores a digitalWrite before it.
   pinMode(PIN_RELAY, OUTPUT);
   setFan(false);

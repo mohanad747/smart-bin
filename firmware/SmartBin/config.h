@@ -14,21 +14,26 @@
 #define PIN_MQ2      34   // MQ-2 AO through the 10k / 20k divider (ADC1, works with Wi-Fi on)
 #define PIN_FLAME    27   // flame sensor DO, LOW when it sees a flame
 #define PIN_DHT       4   // DHT22 data
-#define PIN_RELAY    26   // relay IN, fan runs when LOW
-#define PIN_BUZZER   25   // active buzzer module S pin
+#define PIN_RELAY    26   // 2N2222 base (1k), its collector pulls relay IN low: fan runs when HIGH
+#define PIN_BUZZER   25   // 2N2222 base (1k), its collector switches the buzzer's - (buzzer on 5 V): beeps when HIGH
 #define PIN_SERVO_BALL 13 // SG90 #1, fire ball release
 #define PIN_SERVO_LID  33 // SG90 #2, lid flap
 
 // Levels: change here if your module works the other way round
-#define RELAY_ON_LEVEL        LOW    // report: "relay switches on when IN is LOW"
+#define RELAY_ON_LEVEL        HIGH   // 30 Nov: relay VCC on 5 V, driven by a 2N2222 (3.3 V could not
+                                     // switch the 5 V module directly). Without the transistor: LOW
 #define BUZZER_ON_LEVEL       HIGH   // most 3-pin active buzzer modules; use LOW for "low level trigger" boards
 #define FLAME_DETECTED_LEVEL  LOW
 
 // ---------------- servo angles (from t5_lid and t6_ball, WIRING.md) ----------------
-#define LID_CLOSED_DEG     0
-#define LID_OPEN_DEG      95
-#define BALL_ARMED_DEG     0
-#define BALL_RELEASE_DEG  90
+// Never use the ends (0 or 180): many SG90s cannot reach them, push against their
+// end stop, shake, get hot and break a gear. Stay inside SERVO_LOW .. SERVO_HIGH.
+#define SERVO_LOW_DEG     30
+#define SERVO_HIGH_DEG   150
+#define LID_CLOSED_DEG    40
+#define LID_OPEN_DEG     135
+#define BALL_ARMED_DEG    45
+#define BALL_RELEASE_DEG 135
 #define SERVO_MIN_US     500
 #define SERVO_MAX_US    2400
 

@@ -13,6 +13,28 @@ next stage. A mistake is easy to find when only one thing is new.
 >    **column 1** of the upper board: holes **A to E = 5 V**, holes **F to J = GND**. The gap in the
 >    middle of the board keeps them apart. Follow the holes in this guide.
 
+## Power and drivers (changed 29 Nov to 2 Dec 2026, tested on the real board)
+
+The hole codes below follow the Cirkit picture. Your own board may differ: what matters is **what joins
+to what**. These rules come from the hardware tests and win over any older table:
+
+- **Two supplies.** Power bank → ESP32 over USB (powers the ESP32 and its 3.3 V sensors). A holder with
+  **two 18650s** (about 8 V) → a small **power board** (AMS1117) with 5 V and 3.3 V outputs. This board
+  feeds both servos, both HC-SR04s, the MQ-2, the relay, the buzzer and the fan.
+- **One ground.** The power board GND is joined to the ESP32 GND. Without it nothing switches properly.
+- **Servos get their own wires** straight from the power board's 5 V and GND pins, **not** through the
+  breadboard. Through the breadboard they only clicked. Check the plug direction (brown = GND) before
+  power-on: one servo plugged in backwards shorted the board's 5 V down to 1.2 V.
+- **Power wires short and direct.** About 1 V was lost through long chained jumpers. Long routing is for
+  signal wires only.
+- **The ESP32's 3.3 V signal is enough** for the servos (MG90S lid, SG90 ball). No level shifter.
+- **MQ-2 VCC** on the power board 5 V (its heater pulled the ESP32's own supply down).
+- **Relay and buzzer through a 2N2222 each** (see stage 4). A 3.3 V pin cannot switch the 5 V relay
+  module, and the buzzer was too quiet on the pin alone. Both are now ON when the pin is HIGH.
+- **DHT22, flame sensor:** ESP32 3V3. A loose 3V3 jumper made the DHT22 drop out; use a firm, fresh wire.
+  If it still drops out, put the DHT22 on the power board's 3.3 V output.
+- The ESP32's 3V3 measures about 3.0 V with everything connected. That is normal for USB power.
+
 ## How to read the holes
 
 - The **upper board** is the one with the 5 V rail at the top. The **lower board** is below it.
@@ -26,7 +48,8 @@ next stage. A mistake is easy to find when only one thing is new.
 
 ## Before power-on (every time)
 
-- [ ] USB and the 18650 are **unplugged** while you move wires.
+- [ ] USB and the 18650 holder are **unplugged** while you move wires.
+- [ ] Every servo plug the right way round: brown to GND.
 - [ ] Capacitor: long leg to 5 V (`U+`), leg with the **stripe** to GND (`U-`).
 - [ ] No ECHO wire goes straight to an ESP32 pin. Each one goes through its resistors.
 - [ ] MQ-2 **AO** goes through its resistors, not straight to GPIO34.
@@ -47,8 +70,12 @@ ESP32 across the two boards: the **VIN** row in upper row J (VIN in `U-J30`, EN 
 | ☐ | `U-F29` (GND) | `U- 29` | blue |
 | ☐ | `L-E30` (3V3) | `L+ 30` | orange |
 | ☐ | `L-E29` (GND) | `L- 29` | blue |
-| ☐ | `U+ 1` | `U-A1` (5 V bus, A1 to E1) | red |
+| ☐ | Power board 5 V | `U-A1` (5 V bus, A1 to E1): **not** joined to `U+` (ESP32 VIN) | red |
+| ☐ | Power board GND | `U- 1` (joins both grounds) | blue |
 | ☐ | `U- 1` | `U-F1` (GND bus, F1 to J1) | blue |
+| ☐ | 18650 holder + / - | Power board input + / - | red / black |
+
+The old wire from `U+ 1` to `U-A1` is gone: never feed one point from both supplies.
 | ☐ | Capacitor long leg (+) | `U+ 7` | |
 | ☐ | Capacitor striped leg (-) | `U- 7` | |
 
@@ -73,13 +100,14 @@ ESP32 across the two boards: the **VIN** row in upper row J (VIN in `U-J30`, EN 
 | ☐ | `L-J22` | `L- 22` | blue |
 | ☐ | `L-F12` | `L-E22` (GPIO18) | yellow |
 
-**Check**: `t2_fill`. Hold a book at 10, 20 and 30 cm. Each must read within 1 cm.
+**Check**: `t2_fill` (checks HC-SR04 #2 too once stage 5 is wired). Hold a book at 10, 20 and 30 cm.
+Each must read within 1 cm.
 
 ## Stage 3: gas, flame, temperature
 
 | ☐ | From | To | Colour |
 |---|---|---|---|
-| ☐ | MQ-2 VCC | `U+ 5` | red |
+| ☐ | MQ-2 VCC | Power board 5 V (short wire) | red |
 | ☐ | MQ-2 GND | `U- 4` | blue |
 | ☐ | MQ-2 **AO** (not DO) | `U-A2` | dark red |
 | ☐ | R1 10 kΩ | `U-B2` to `U-B7` | |
@@ -98,22 +126,35 @@ Read the pin names printed on **your** modules. The order is not the same on eve
 
 **Check**: `t3_sensors`. Warm the DHT22 with your hand, spray air freshener 10 cm from the MQ-2 (after
 its first minute), point a TV remote at the flame sensor. Every line must say `PASS`.
+Gas reading **0 in clean air is normal**: the ESP32 reads 0 below about 0.15 V, and clean air gives
+about 0.27 V or less after R1/R2. It must rise with gas (a lighter's gas, unlit, gave about 1000).
 
 ## Stage 4: relay, fan and buzzer
 
 | ☐ | From | To | Colour |
 |---|---|---|---|
-| ☐ | Relay VCC | `L-B30` (3.3 V) | orange |
-| ☐ | Relay GND | `U- 21` | blue |
-| ☐ | Relay IN | `U-F24` (GPIO26) | green |
-| ☐ | Buzzer S | `U-F23` (GPIO25) | purple |
-| ☐ | Buzzer middle pin (+) | `L-D30` (3.3 V) | orange |
-| ☐ | Buzzer - | `U- 19` | blue |
-| ☐ | 18650 + (red) | Relay **COM** (公共端, middle) | red |
-| ☐ | Fan + (red) | Relay **NO** (**常开**), **not** 常闭 | red |
-| ☐ | Fan - (black) | 18650 - (black) | black |
+Two **2N2222** transistors (T1 relay, T2 buzzer), each with a **1 kΩ** resistor. Legs, flat side facing
+you, legs down, left to right: **E, B, C**. A **P2N2222A** is the other way round (C, B, E).
 
-The 18650 powers only the fan. It shares no wire with the breadboard.
+| ☐ | From | To | Colour |
+|---|---|---|---|
+| ☐ | GPIO26 | 1 kΩ → T1 middle leg (B) | green |
+| ☐ | T1 E | GND | blue |
+| ☐ | T1 C | Relay IN | green |
+| ☐ | Relay VCC | Power board 5 V | red |
+| ☐ | Relay GND | GND | blue |
+| ☐ | GPIO25 | 1 kΩ → T2 middle leg (B) | purple |
+| ☐ | T2 E | GND | blue |
+| ☐ | T2 C | Buzzer module **-** | black |
+| ☐ | Buzzer module **S** | Power board 5 V (the middle pin stays empty) | red |
+| ☐ | Power board 5 V | Relay **COM** (公共端, middle) | red |
+| ☐ | Fan + (red) | Relay **NO** (**常开**), **not** 常闭 | red |
+| ☐ | Fan - (black) | Power board GND | black |
+
+On our buzzer module the middle pin is not connected inside: the buzzer sits between S and -. Check yours
+(it still beeps with the middle pin unplugged). Fan and buzzer are ON when their pin is HIGH:
+`RELAY_ON_LEVEL HIGH`, `BUZZER_ON_LEVEL HIGH` in `config.h`. Relay ON = both its LEDs lit (red = input,
+green = coil): that is normal.
 
 **Check**: `t4_outputs`.
 - [ ] Serial says `FAN ON` and the fan **spins**. Serial says `FAN OFF` and it **stops**. The other way
@@ -121,6 +162,20 @@ The 18650 powers only the fan. It shares no wire with the breadboard.
 - [ ] With the USB unplugged the fan does **not** spin. If it does, it is on NC.
 - [ ] The buzzer sounds only when Serial says `BUZZER ON`. The other way round: type `flip`, and note
       the level it prints for `BUZZER_ON_LEVEL` in `config.h`.
+
+## Servo check (before stages 5 and 6)
+
+Do this for **each** servo, one at a time, with the other one unplugged and nothing on the arm.
+
+- [ ] **Do not turn the arm by hand to test it.** It is stiff because of the gears, and forcing it can break
+      them. Ask the shop for the **180°** version (a "360" or continuous one cannot hold an angle), and let
+      `t0_servo` move it.
+- [ ] Wire it as in stage 5 (lid) or stage 6 (ball) and run `firmware/tests/t0d_servo_fast`:
+      type `lid` or `ball`, then `sweep`, `go <deg>`, `stop`; `auto` moves both, one at a time. It must
+      move smoothly and be quiet when it stops. (`t0_servo` / `t0b_servo_auto` move in 1° steps, which
+      looks weak but is not: use `t0d`.)
+- [ ] Never use the ends of the range (0 or 180). The bin firmware stays between 30 and 150.
+- [ ] Servo hot, shaking or still turning after `off`? Pull its **red** wire at once.
 
 ## Stage 5: lid (HC-SR04 #2 and lid servo)
 
@@ -135,12 +190,12 @@ The 18650 powers only the fan. It shares no wire with the breadboard.
 | ☐ | R6 second 10 kΩ | `L-I11` to `L-I16` | |
 | ☐ | `L-J16` | `L- 16` | blue |
 | ☐ | `L-F6` | `L-E17` (GPIO22) | amber |
-| ☐ | Lid servo red (+) | `U-C1` (5 V bus) | red |
-| ☐ | Lid servo brown (GND) | `U-H1` (GND bus) | blue |
+| ☐ | Lid servo (MG90S) red (+) | Power board 5 V pin, own wire | red |
+| ☐ | Lid servo brown (GND) | Power board GND pin, own wire | blue |
 | ☐ | Lid servo orange (signal) | `U-F22` (GPIO33) | purple |
 
 **Check**: `t5_lid`, first with the servo arm **not** joined to the flap. Find the two angles with
-`angle <n>`, then fit the arm. Write them down:
+`start` and `angle <n>` (30 to 150), then fit the arm. Write them down:
 
 - closed angle: ______  open angle: ______  (`LID_CLOSED_DEG`, `LID_OPEN_DEG` in `config.h`)
 
@@ -148,11 +203,11 @@ The 18650 powers only the fan. It shares no wire with the breadboard.
 
 | ☐ | From | To | Colour |
 |---|---|---|---|
-| ☐ | Ball servo red (+) | `U-B1` (5 V bus) | red |
-| ☐ | Ball servo brown (GND) | `U-G1` (GND bus) | blue |
+| ☐ | Ball servo (SG90) red (+) | Power board 5 V pin, own wire | red |
+| ☐ | Ball servo brown (GND) | Power board GND pin, own wire | blue |
 | ☐ | Ball servo orange (signal) | `U-F28` (GPIO13) | orange |
 
-**Check**: `t6_ball`, first with **no ball** on the arm. Find the two angles, then hang the net and run
+**Check**: `t6_ball`, first with **no ball** on the arm. Type `start`, find the two angles, then hang the net and run
 `drop` ten times. It must fall every time and never fall on power-up.
 
 - armed angle: ______  release angle: ______  (`BALL_ARMED_DEG`, `BALL_RELEASE_DEG`)
@@ -192,14 +247,20 @@ The waste must never reach the hanging ball, or the ball cannot fall.
 
 | Problem | Try |
 |---|---|
-| ESP32 resets or Wi-Fi drops when a servo moves | Servo current. 1) check the capacitor, 2) try a shorter, thicker USB cable, 3) feed the 5 V bus from the **second USB port** of the power bank: first **remove the wire `U+ 1` to `U-A1`**, then port + to `U-A1` and port - to `U-F1`, so grounds stay joined. Add 470 µF across the bus |
-| Servo jitters | Loose signal or GND wire; GND bus not joined to `U-`; weak power bank |
+| ESP32 resets or Wi-Fi drops when a servo moves | Servo current. 1) servos on their own wires from the power board, 2) check the capacitor, 3) 18650s charged (about 8 V together), 4) shorter, thicker USB cable |
+| Power board 5 V reads far too low (about 1 V) | A short or overload: a servo plugged in backwards, or two rails touching. Unplug everything, then add the loads back one at a time |
+| Servo turns round and round | It is a 360 version or it is broken. It cannot be used here |
+| Servo clicks but the arm does not move | Power through the breadboard: give it its own wires from the power board. Also: arm not pushed onto the shaft, grounds not joined, or a broken gear |
+| Sensor reading comes and goes when wires move | Loose contact, often the jumper on the ESP32's 3V3 pin. Use a fresh jumper; or power that sensor from the power board's 3.3 V |
+| Servo shakes at one end | The angle is past what it can reach. Go back 10 degrees |
+| Servo jitters | Signal wire on a pin that nothing drives; loose signal or GND wire; GND bus not joined to `U-`; weak power bank |
 | Servo hums all the time | The flap is too heavy, or the angle pushes against something. Change the angle |
 | HC-SR04 always says no echo | VCC not on 5 V; TRIG and ECHO swapped; divider resistor in the wrong column |
 | HC-SR04 always reads the same small number | Something in front of it; for #1, the ball or the bin rim |
 | MQ-2 reads high for the first minute | Normal, the heater is warming up |
-| MQ-2 stuck at 0 | AO wire in the wrong column, or DO used instead of AO |
-| Relay clicks but the fan does not spin | 18650 empty; fan + not on 常开 (NO); battery + not on COM |
-| Relay does not click | It is a 5 V relay on 3.3 V. Move relay VCC from `L-B30` to `U+`. **Then check** that it still switches OFF: on 5 V some of these modules stay on with a 3.3 V signal. If it stays on, move it back and tell the team |
+| MQ-2 stuck at 0 | Normal in clean air (see stage 3). Stays 0 with gas: AO wire in the wrong column, or DO used instead of AO |
+| Relay clicks but the fan does not spin | Batteries empty; fan + not on 常开 (NO); power not on COM; loose GND on the fan |
+| Relay always on, or never holds | Relay IN wired straight to the ESP32 pin. It needs the 2N2222 (stage 4) |
+| Buzzer very quiet | Buzzer powered from the pin itself. It needs the 2N2222 (stage 4) |
 | Fan spins all the time | Fan + is on 常闭 (NC) |
 | Flame sensor always sees a flame | Turn its knob; keep it away from sunlight |
