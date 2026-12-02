@@ -233,8 +233,10 @@ not move. Both servos never move at the same time.
   has its own task on the other core, so a slow server never stops it. If Wi-Fi is down the unit keeps
   reacting and retries the connection every 15 s.
 - The fan must be on the relay's **NO (常开)** terminal. On NC it would run during a fire.
-- The DHT22 tops out at 80 °C. During a fire the firmware sends at most 80 °C so the server does
-  not reject the reading.
+- The DHT22 measures −40 to 80 °C. A value outside that (or humidity outside 0–100 %) is a bad
+  reading, usually a loose power wire: the firmware ignores it (temperature "--", Serial prints
+  `DHT22 FAULT`) instead of calling it a fire. In a real fire the temperature limit (60 °C) and the
+  flame sensor are reached long before 80 °C.
 
 ---
 

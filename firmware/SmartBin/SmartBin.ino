@@ -730,6 +730,16 @@ void safetyPass(uint32_t now) {
     lastDhtMs = now;
     float t = dht.readTemperature();
     float h = dht.readHumidity();
+    // Outside what a DHT22 can measure = a bad reading (loose power wire), not a fire.
+    // On 2 Dec a half-powered DHT22 sent > 80 C and dropped the ball twice with no flame.
+    static uint32_t lastBadMs = 0;
+    bool badT = !isnan(t) && (t < DHT_MIN_C || t > DHT_MAX_C);
+    bool badH = !isnan(h) && (h < 0 || h > 100);
+    if ((badT || badH) && now - lastBadMs >= 10000UL) {
+      lastBadMs = now;
+      Serial.printf("DHT22 FAULT: T %.1f C, H %.1f %% is impossible. Ignored. Check its power wire\n", t, h);
+    }
+    if (badT || badH) t = h = NAN;      // one value wrong = the whole reading is not trusted
     tempC    = t;                 // NAN if the read failed
     humidity = h;
     if (!isnan(t)) rememberTemp(t, now);

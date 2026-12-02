@@ -28,7 +28,10 @@ $sim_bins = array_map(fn($b) => [
     // start from the bin's own latest values, so there is no sudden jump
     'temp'   => $b['last_temp_c'] === null ? 28.0 : (float)$b['last_temp_c'],
     'hum'    => $b['last_humidity'] === null ? 50.0 : (float)$b['last_humidity'],
-    'gas'    => $b['last_gas_raw'] === null ? 400 : (int)$b['last_gas_raw'],
+    // clean air = well below the gas threshold (a last value above it would keep it in VAPOUR)
+    'gas'    => min($b['last_gas_raw'] === null ? PHP_INT_MAX : (int)$b['last_gas_raw'],
+                    (int)round(get_thresholds($conn, $b['bin_id'])['gas_raw'] * 0.25)),
+    'gasLimit' => get_thresholds($conn, $b['bin_id'])['gas_raw'],
     'opens'  => (int)$b['lid_opens'],
     'full'   => get_thresholds($conn, $b['bin_id'])['full_pct'],
 ], $demo_bins);
@@ -146,10 +149,11 @@ function reading(kind) {
   const b = BINS[cur()], s = sim[cur()];
   let flame = false, fan = false, buzzer = false, state = 'NORMAL';
   // normal values = the bin's own latest values, so nothing jumps
-  let temp = s.base + jitter(0.2), gas = Math.round(s.gas + jitter(20)), hum = s.hum + jitter(1);
+  let temp = s.base + jitter(0.2), gas = Math.max(0, Math.round(s.gas + jitter(Math.min(20, s.gas * 0.1)))), hum = s.hum + jitter(1);
 
   if (kind === 'filling') s.fill = Math.min(100, s.fill + Number(document.getElementById('step').value));
-  if (kind === 'gas')  { gas = Math.round(2200 + jitter(60)); state = 'VAPOUR'; fan = true; }
+  // gas leak: clearly above this bin's threshold, whatever it is set to
+  if (kind === 'gas')  { gas = Math.min(4095, Math.round(Math.max(b.gasLimit * 1.4, b.gasLimit + 150) + jitter(30))); state = 'VAPOUR'; fan = true; }
   if (kind === 'fire') { s.temp = Math.min(68, s.temp + 4); temp = s.temp; flame = true; buzzer = true; state = 'FIRE'; }
   else s.temp = s.base;
   if (kind === 'full') s.fill = Math.max(s.fill, 97);

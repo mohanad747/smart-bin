@@ -79,6 +79,15 @@ function demo_weather(float $hour, int $n): array
     return [round($temp, 1), round(max(15, min(95, $hum)), 1)];
 }
 
+// Clean-air gas value: a share of the bin's gas threshold (15 % to 29 %), so a demo bin
+// never crosses the threshold, whatever it is set to on the Settings page. (A fixed
+// 360..480 made every demo bin VAPOUR when the threshold was lowered to 300.)
+function demo_gas(int $threshold, int $n): int
+{
+    $base = $threshold * (0.15 + ($n % 8) * 0.02);
+    return max(0, (int)round($base * (1 + mt_rand(-5, 5) / 100)));
+}
+
 function demo_def(string $bin_id): ?array
 {
     foreach (DEMO_BINS as $n => $d) {
@@ -116,6 +125,7 @@ function demo_reset(mysqli $conn): void
                 active = 1, is_demo = 1',
             'sssddsd', [$id, $name, $loc, $lat, $lng, bin2hex(random_bytes(16)), $depth]);
         db_exec($conn, 'INSERT IGNORE INTO settings (bin_id) VALUES (?)', 's', [$id]);
+        $gas_limit = get_thresholds($conn, $id)['gas_raw'];
 
         $last = null;
         for ($ago = $span_s; $ago >= 0; $ago -= $step_s) {
@@ -123,7 +133,7 @@ function demo_reset(mysqli $conn): void
             $fill = max(2.0, $start - $rate * 0.9 * $sim_h_back + mt_rand(-5, 5) / 10);
             $hour = fmod(demo_sim_hour($speed) - $sim_h_back + 48, 24);
             [$temp, $hum] = demo_weather($hour, $n);
-            $gas  = 360 + $n * 15 + mt_rand(-25, 25);
+            $gas  = demo_gas($gas_limit, $n);
             $dist = round($depth * (1 - $fill / 100), 1);
             db_exec($conn,
                 "INSERT INTO readings (bin_id, distance_cm, fill_pct, gas_raw, flame, temp_c, humidity,
@@ -206,7 +216,7 @@ function demo_tick(mysqli $conn, bool $force = false): void
                 'bin_id'      => $b['bin_id'],
                 'token'       => $b['device_token'],
                 'distance_cm' => round($depth * (1 - $fill / 100) + mt_rand(-2, 2) / 10, 1),
-                'gas_raw'     => 360 + $n * 15 + mt_rand(-25, 25),
+                'gas_raw'     => demo_gas($th['gas_raw'], $n),
                 'flame'       => false,
                 'temp_c'      => $temp,
                 'humidity'    => $hum,

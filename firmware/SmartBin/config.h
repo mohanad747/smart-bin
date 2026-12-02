@@ -4,7 +4,7 @@
 // =====================================================================
 #pragma once
 
-#define FW_VERSION "1.3.0"
+#define FW_VERSION "1.3.1"
 
 // ---------------- pins ----------------
 #define PIN_TRIG     19   // HC-SR04 #1 (fill level) TRIG (3.3 V pulse is enough)
@@ -59,6 +59,8 @@
 #define SONAR_SLOT_MS        60UL   // the two HC-SR04s take turns, never together
 #define LOOP_MS            1000UL   // one sensor + safety pass per second (flowchart, Figure 2.5)
 #define DHT_MS             2000UL   // the DHT22 cannot be read faster than every 2 s
+#define DHT_MIN_C         -40.0     // the DHT22's own range: a value outside it is a bad reading
+#define DHT_MAX_C          80.0     // (loose power wire), never a fire
 #define HAZARD_UPLOAD_MS   2000UL   // while VAPOUR / FIRE: upload every 2 s (normal uses the server's interval)
 #define HTTP_TIMEOUT_MS    4000     // never wait longer than this for the server
 #define WIFI_RETRY_MS     15000UL   // try to reconnect every 15 s when Wi-Fi is down
