@@ -144,7 +144,7 @@ Then press **Settings → Send test alert**. Every attempt and its result is in 
 How alerts behave:
 - **FIRE**: one urgent message per fire event (bin, name, location, Google Maps link,
   temperature, what the bin did (lid locked, fire ball), time, "Call Civil Defence 9999"). Never one
-  per reading. When the ball drops, one short second message says so. A fire that comes back
+  per reading. The ball drop is shown on the dashboard, not sent as a second message. A fire that comes back
   within 2 minutes continues the same event.
 - **VAPOUR**: dashboard only, no message.
 - **Bin full** (Objective 2): optional, `'notify_full' => true` sends one message when a bin

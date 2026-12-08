@@ -4,7 +4,7 @@
 // =====================================================================
 #pragma once
 
-#define FW_VERSION "1.3.1"
+#define FW_VERSION "1.3.2"
 
 // ---------------- pins ----------------
 #define PIN_TRIG     19   // HC-SR04 #1 (fill level) TRIG (3.3 V pulse is enough)
@@ -24,6 +24,16 @@
                                      // switch the 5 V module directly). Without the transistor: LOW
 #define BUZZER_ON_LEVEL       HIGH   // most 3-pin active buzzer modules; use LOW for "low level trigger" boards
 #define FLAME_DETECTED_LEVEL  LOW
+
+// Fire alarm sound (9 Dec)
+// 0 = active buzzer module (makes its own single pitch; ours now): beeps in the fire-alarm
+//     pattern used by building fire alarms (ISO 8201): beep-beep-beep, pause, again
+// 1 = passive buzzer (2 legs, only clicks on plain HIGH/LOW): two-tone siren, high-low-high-low
+#define BUZZER_PASSIVE        0
+#define FIRE_TONE_HIGH_HZ   960      // passive only: the two siren tones
+#define FIRE_TONE_LOW_HZ    770
+#define FIRE_TONE_SWITCH_MS 500UL    // passive only: time on each tone
+#define FULL_BEEP_HZ       2000      // passive only: pitch of the two short "bin full" beeps
 
 // ---------------- servo angles (from t5_lid and t6_ball, WIRING.md) ----------------
 // Never use the ends (0 or 180): many SG90s cannot reach them, push against their

@@ -148,15 +148,44 @@ void setFan(bool on) {
   digitalWrite(PIN_RELAY, on ? RELAY_ON_LEVEL : !RELAY_ON_LEVEL);
 }
 
+#if BUZZER_PASSIVE
+ESP32PWM buzzPwm;                // its own timer, the servos keep theirs (50 Hz)
+#endif
+
+// Play a pitch (Hz), 0 = quiet. An active buzzer only knows on/off.
+void buzzerWrite(uint16_t hz) {
+#if BUZZER_PASSIVE
+  static uint16_t lastHz = 1;    // force the first write
+  if (hz == lastHz) return;      // change the timer only when the pitch changes
+  lastHz = hz;
+  if (hz) buzzPwm.writeTone(hz); else buzzPwm.write(0);
+#else
+  digitalWrite(PIN_BUZZER, hz ? BUZZER_ON_LEVEL : !BUZZER_ON_LEVEL);
+#endif
+}
+
 // The alarm during a fire, or two short beeps when someone uses a full bin
 void updateBuzzer(uint32_t now) {
-  bool sound = buzzerOn;
-  if (beeping) {
+  static bool     wasAlarm = false;
+  static uint32_t alarmMs  = 0;
+  if (buzzerOn && !wasAlarm) alarmMs = now;    // the pattern starts with a beep
+  wasAlarm = buzzerOn;
+
+  uint16_t hz = 0;
+  if (buzzerOn) {
+    uint32_t t = now - alarmMs;
+#if BUZZER_PASSIVE
+    hz = ((t / FIRE_TONE_SWITCH_MS) % 2) ? FIRE_TONE_LOW_HZ : FIRE_TONE_HIGH_HZ;   // high-low siren
+#else
+    t %= 4000;                                 // 3 x (0.5 s on, 0.5 s off), then 1 s more off
+    hz = (t < 3000 && t % 1000 < 500) ? 1 : 0;
+#endif
+  } else if (beeping) {
     uint32_t t = now - beepMs;
     if (t >= 360) beeping = false;
-    else if (t < 120 || t >= 240) sound = true;
+    else if (t < 120 || t >= 240) hz = FULL_BEEP_HZ;
   }
-  digitalWrite(PIN_BUZZER, sound ? BUZZER_ON_LEVEL : !BUZZER_ON_LEVEL);
+  buzzerWrite(hz);
 }
 
 static_assert(LID_CLOSED_DEG   >= SERVO_LOW_DEG && LID_CLOSED_DEG   <= SERVO_HIGH_DEG &&
@@ -684,7 +713,11 @@ void setup() {
   pinMode(PIN_RELAY, OUTPUT);
   setFan(false);
   pinMode(PIN_BUZZER, OUTPUT);
+#if BUZZER_PASSIVE
+  digitalWrite(PIN_BUZZER, LOW);   // quiet; its tone timer is set up after the servos
+#else
   updateBuzzer(millis());
+#endif
 
   pinMode(PIN_TRIG, OUTPUT);
   pinMode(PIN_ECHO, INPUT);
@@ -713,6 +746,11 @@ void setup() {
   ballServo.write(BALL_ARMED_DEG);
   delay(300);
   lidClosedMs = millis();
+#if BUZZER_PASSIVE
+  buzzPwm.attachPin(PIN_BUZZER, FIRE_TONE_HIGH_HZ, 10);   // after the servos: they keep their 50 Hz timer
+  buzzPwm.write(0);
+  updateBuzzer(millis());
+#endif
 
   jobQ    = xQueueCreate(1, sizeof(Job));
   answerQ = xQueueCreate(4, sizeof(Answer));

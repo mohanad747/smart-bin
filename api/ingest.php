@@ -460,11 +460,8 @@ if ($fire_event !== null && $may_alert) {
     }
 }
 
-// The ball drops a few seconds after the alarm: one short second message
-if ($ball_released && $bin_state === 'FIRE' && $may_alert && $fire_event === null) {
-    [$subject, $text] = ball_message($bin, $now_text, (bool)$event_is_test);
-    send_alert($conn, $CONFIG, 'FIRE', $bin_id, $open['id'] ?? null, $subject, $text);
-}
+// The ball drop is NOT a second message (one message per fire event, 9 Dec):
+// it is on the dashboard and in the events list (BALL_RELEASED).
 
 if ($send_full && $may_alert) {
     [$subject, $text] = full_message($bin, $fill, $now_text);

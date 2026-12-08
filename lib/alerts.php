@@ -46,21 +46,8 @@ function bin_reaction(?string $lid, ?string $ball): string
     $parts = [];
     if ($lid === 'LOCKED_FIRE')  $parts[] = 'Lid locked';
     if ($ball === 'RELEASED')    $parts[] = 'fire ball released';
-    elseif ($ball === 'ARMED')   $parts[] = 'fire ball armed, it drops when the fire is confirmed';
+    elseif ($ball === 'ARMED')   $parts[] = 'fire ball ready, it drops by itself when the fire is confirmed';
     return $parts ? 'Bin reaction: ' . implode(', ', $parts) . "\n" : '';
-}
-
-// Second message of a fire: the ball has dropped
-function ball_message(array $bin, string $time, bool $is_test): array
-{
-    $subject = ($is_test ? 'TEST - ' : '') . "Fire ball released - {$bin['bin_id']} {$bin['name']}";
-    $text = ($is_test ? "🧪 TEST ONLY - this is a drill, there is no real fire.\n" : '')
-          . "🧯 FIRE at {$bin['bin_id']} ({$bin['name']}): lid locked, fire ball released.\n"
-          . "Location: {$bin['location_text']}\n"
-          . "Map: " . maps_link($bin) . "\n"
-          . "Time: {$time}\n"
-          . "Call Civil Defence: 9999. Hang a new ball and re-arm it after the fire.";
-    return [$subject, $text];
 }
 
 // Text of the optional "bin full" message (Objective 2)
