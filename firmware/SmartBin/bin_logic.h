@@ -97,6 +97,38 @@ private:
 };
 
 // ---------------------------------------------------------------------
+// Fire while a HAND has the lid open (10 Dec): flame for BALL_FLAME_MS -> alarm,
+// OPEN_FIRE_WARN_MS to pull the hand out -> lid shuts -> ball drops, even if the
+// flame is gone by then. Not while open for emptying: hands are deep inside and
+// sunlight could set it off.
+// ---------------------------------------------------------------------
+struct OpenFire {
+  // call often; returns true once, when the flame is confirmed
+  bool update(uint32_t now, bool lidOpenByHand, bool flameSeen) {
+    if (step == WARN && now - warnMs >= OPEN_FIRE_WARN_MS) step = SHUT;
+    if (step != IDLE) return false;
+    if (!lidOpenByHand) { run.reset(); return false; }
+    if (!run.update(now, flameSeen)) return false;
+    run.reset();
+    step = WARN;
+    warnMs = now;
+    return true;
+  }
+  bool active()  const { return step != IDLE; }
+  bool warning() const { return step == WARN; }          // keep the lid open, no ball yet
+  // true once, when the warning is over and the lid has shut
+  bool dropNow(bool lidShut) {
+    if (step != SHUT || !lidShut) return false;
+    step = IDLE;
+    return true;
+  }
+private:
+  enum { IDLE, WARN, SHUT } step = IDLE;
+  FlameRun run;
+  uint32_t warnMs = 0;
+};
+
+// ---------------------------------------------------------------------
 // Ball release: turn to release, wait, turn back. One drop per arming.
 // ---------------------------------------------------------------------
 struct BallLogic {

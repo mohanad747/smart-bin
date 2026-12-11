@@ -1,7 +1,7 @@
 <?php
 // =====================================================================
 // GET /smart_bin/api/status.php[?events_bin=BIN-01]
-// Everything the dashboard needs, polled every 5 s (login required).
+// Everything the dashboard needs, polled every 2 s (login required).
 //   bins     - every active bin with its latest values and thresholds
 //   priority - DFD process 5.0: bins ordered by time-to-full, then fill %
 //   hazards  - open VAPOUR events + FIRE events not yet acknowledged

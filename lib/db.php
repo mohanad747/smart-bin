@@ -96,6 +96,15 @@ function get_thresholds(mysqli $conn, string $bin_id): array
     ];
 }
 
+// Fill % of a bin: 0 = empty (the sensor sees the bottom), 100 = rubbish up to
+// the space kept free for the fire ball at the top. Always 0..100.
+function bin_fill_pct(float $depth, float $ball_space, float $distance): float
+{
+    $usable = $depth - $ball_space;
+    if ($usable < 1) $usable = $depth;       // wrong settings: use the whole bin
+    return round(max(0, min(100, ($depth - $distance) / $usable * 100)), 1);
+}
+
 // Escape text for HTML output. Use it for EVERY value printed into a page.
 function e($value): string
 {

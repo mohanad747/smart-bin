@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS bins (
   lng                   DECIMAL(9,6) NULL,
   device_token          VARCHAR(64)  NOT NULL,                 -- secret the ESP32 sends
   empty_depth_cm        DECIMAL(6,1) NOT NULL DEFAULT 40.0,    -- sensor to bottom of EMPTY bin
+  ball_space_cm         DECIMAL(5,1) NOT NULL DEFAULT 0.0,     -- top space kept free for the fire ball
   fill_pct              DECIMAL(5,1) NULL,
   fill_rate_pct_per_hr  DECIMAL(7,2) NULL,
   predicted_full_at     DATETIME     NULL,

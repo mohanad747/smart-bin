@@ -13,6 +13,10 @@
 //    "lid":"CLOSED","ball":"ARMED","hand_cm":85.0 (-1 = nothing near),
 //    "lid_opens":12 (since it started), "cmd_ack":41,"cmd_result":"done"
 //
+//   Firmware 1.4.0 also sends (optional):
+//    "fill_live":true = measured with the lid open (a hand or bag may be in the
+//    way): shown on the dashboard, but not saved as a fill level
+//
 // Replies:
 //   200 {"ok":true,"thresholds":{...},"test":null | {...},"cmd":null | {"id":41,"name":"lid_open"}}
 //   401 {"ok":false,"error":"invalid token"}
@@ -134,12 +138,18 @@ if ($lid_opens !== null) {
 
 $th = get_thresholds($conn, $bin_id);
 
-// --- fill % = (empty depth - distance) / empty depth x 100, kept 0..100 ---
+// --- fill %: 0 = empty, 100 = up to the fire ball's space ---
+// $fill is what the dashboard shows. $level is the same only when it was measured with
+// the lid closed: the full message, EMPTIED and the prediction use $level.
 $fill  = null;
 $depth = (float)$bin['empty_depth_cm'];
+$space = (float)($bin['ball_space_cm'] ?? 0);
 if ($distance !== null && $depth > 0) {
-    $fill = round(max(0, min(100, ($depth - $distance) / $depth * 100)), 1);
+    $fill = bin_fill_pct($depth, $space, $distance);
 }
+
+$fill_live = isset($in['fill_live']) ? bool_in($in, 'fill_live') : 0;
+$level     = $fill_live ? null : $fill;
 
 // ---------------------------------------------------------------------
 // 2.0 Detect hazard
@@ -182,7 +192,7 @@ db_exec($conn,
                            lid_state, ball_state, lid_opened)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     'sddiiddssiiiisissi',
-    [$bin_id, $distance, $fill, $gas, $flame, $temp, $humidity,
+    [$bin_id, $distance, $level, $gas, $flame, $temp, $humidity,
      $state, $server_state, $fan, $buzzer, $uptime, $rssi, $fw, $is_test,
      $lid, $ball, $lid_opened]);
 
@@ -308,7 +318,7 @@ if ($bin_state !== 'NORMAL') {
 // EMPTIED: the fill dropped by 30 points or more AND stayed down for
 // EMPTIED_CONFIRM readings in a row. One odd echo (a hand, a moving bag,
 // the lid opening) is not an emptying, so a single low reading is ignored.
-if ($fill !== null) {
+if ($level !== null) {
     $last = db_all($conn,
         'SELECT fill_pct, created_at FROM readings
          WHERE bin_id = ? AND fill_pct IS NOT NULL
@@ -345,10 +355,10 @@ if ($fill !== null) {
 }
 
 // Optional "bin full" message, once per fill cycle
-if ($fill !== null) {
-    if ($fill < $th['nearly_full_pct']) {
+if ($level !== null) {
+    if ($level < $th['nearly_full_pct']) {
         db_exec($conn, 'UPDATE bins SET full_alerted = 0 WHERE bin_id = ?', 's', [$bin_id]);
-    } elseif ($fill >= $th['full_pct'] && !$bin['full_alerted']
+    } elseif ($level >= $th['full_pct'] && !$bin['full_alerted']
               && !empty($CONFIG['alerts']['notify_full'])) {
         db_exec($conn, 'UPDATE bins SET full_alerted = 1 WHERE bin_id = ?', 's', [$bin_id]);
         $send_full = true;
@@ -425,6 +435,7 @@ $reply = json_encode(['ok' => true, 'thresholds' => [
     'upload_interval_s'  => $th['upload_interval_s'],
     'full_pct'           => $th['full_pct'],
     'empty_depth_cm'     => $depth,              // the bin works out its own fill % for the full lock
+    'ball_space_cm'      => $space,
 ], 'test' => test_for_device($test), 'cmd' => $cmd]);
 
 ignore_user_abort(true);     // keep running after the ESP32 hangs up

@@ -33,6 +33,12 @@ function form_num(string $name, float $min, float $max, bool $blank_ok, string $
     return (float)$v;
 }
 
+// Space kept free for the fire ball; at least 1 cm must be left for the rubbish
+function form_ball_space(float $depth): float
+{
+    return form_num('ball_space_cm', 0, min(100, $depth - 1), false, 'Top space for the ball');
+}
+
 function form_text(string $name, int $max, bool $required, string $label): string
 {
     $v = trim((string)($_POST[$name] ?? ''));
@@ -69,11 +75,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lat   = form_num('lat', -90, 90, true, 'Latitude');
             $lng   = form_num('lng', -180, 180, true, 'Longitude');
             $depth = form_num('empty_depth_cm', 5, 400, false, 'Empty depth');
+            $space = form_ball_space($depth);
             $token = new_token();
             db_exec($conn,
-                'INSERT INTO bins (bin_id, name, location_text, lat, lng, device_token, empty_depth_cm)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)',
-                'sssddsd', [$bin_id, $name, $loc, $lat, $lng, $token, $depth]);
+                'INSERT INTO bins (bin_id, name, location_text, lat, lng, device_token, empty_depth_cm, ball_space_cm)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                'sssddsdd', [$bin_id, $name, $loc, $lat, $lng, $token, $depth, $space]);
             db_exec($conn, 'INSERT IGNORE INTO settings (bin_id) VALUES (?)', 's', [$bin_id]);
             flash("$bin_id added. Put its token in the ESP32's secrets.h.");
             $anchor = '#bins';
@@ -86,12 +93,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lat    = form_num('lat', -90, 90, true, 'Latitude');
             $lng    = form_num('lng', -180, 180, true, 'Longitude');
             $depth  = form_num('empty_depth_cm', 5, 400, false, 'Empty depth');
+            $space  = form_ball_space($depth);
             $act    = isset($_POST['active']) ? 1 : 0;
             db_exec($conn,
                 'UPDATE bins SET name = ?, location_text = ?, lat = ?, lng = ?,
-                                 empty_depth_cm = ?, active = ?
+                                 empty_depth_cm = ?, ball_space_cm = ?, active = ?
                  WHERE bin_id = ?',
-                'ssdddis', [$name, $loc, $lat, $lng, $depth, $act, $bin_id]);
+                'ssddddis', [$name, $loc, $lat, $lng, $depth, $space, $act, $bin_id]);
             flash("$bin_id saved.");
             $anchor = '#bins';
             break;
@@ -311,6 +319,7 @@ function num_box(string $name, string $label, $value, string $placeholder = '', 
             <?= num_box('lat', 'Latitude', $b['lat']) ?>
             <?= num_box('lng', 'Longitude', $b['lng']) ?>
             <?= num_box('empty_depth_cm', 'Empty depth (cm)', $b['empty_depth_cm'], '', '0.1') ?>
+            <?= num_box('ball_space_cm', 'Top space for the ball (cm)', $b['ball_space_cm'], '', '0.1') ?>
           </div>
           <label><input type="checkbox" name="active" <?= $b['active'] ? 'checked' : '' ?>>Active</label>
           <button class="btn primary">Save bin</button>
@@ -351,6 +360,7 @@ function num_box(string $name, string $label, $value, string $placeholder = '', 
           <?= num_box('lat', 'Latitude', '', '23.5778') ?>
           <?= num_box('lng', 'Longitude', '', '58.4300') ?>
           <?= num_box('empty_depth_cm', 'Empty depth (cm)', '40', '', '0.1') ?>
+          <?= num_box('ball_space_cm', 'Top space for the ball (cm)', '0', '', '0.1') ?>
         </div>
         <button class="btn primary">Add bin</button>
       </form>

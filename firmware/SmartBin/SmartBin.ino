@@ -23,6 +23,8 @@
 //     emptying (2 min at most).
 //   - fire ball: dropped once, when a fire is CONFIRMED = flame seen for 3 s,
 //     or the temperature limit, or a sudden rise. The alarm never waits.
+//   - flame seen for 3 s while a hand has the lid open: alarm, 2 s to pull the
+//     hand out, the lid shuts, the ball drops.
 //
 // Test mode: the Simulator page can tell the bin "act as if you saw a fire /
 // gas leak" for a few seconds. Real sensors always win. A test fire locks the
@@ -55,9 +57,10 @@ struct Thresholds {
   int   uploadIntervalS;
   int   fullPct;
   float emptyDepthCm;        // sensor to the bottom of the empty bin, to work out the fill %
+  float ballSpaceCm;         // of that, the top part kept free for the fire ball
 };
 Thresholds th = { DEF_GAS_RAW, DEF_TEMP_LIMIT_C, DEF_TEMP_RISE_C, DEF_TEMP_RISE_WIN_S, DEF_UPLOAD_S,
-                  DEF_FULL_PCT, DEF_EMPTY_DEPTH_CM };
+                  DEF_FULL_PCT, DEF_EMPTY_DEPTH_CM, DEF_BALL_SPACE_CM };
 
 enum BinState { NORMAL, VAPOUR, FIRE };
 const char* STATE_NAME[] = { "NORMAL", "VAPOUR", "FIRE" };
@@ -68,7 +71,7 @@ struct Job {
   bool     upload;                 // true = reading (ingest.php), false = small poll (device_poll.php)
   float    distanceCm, tempC, humidity, handCm;
   int      gasRaw;
-  bool     flame, fan, buzzer, test, ballArmed;
+  bool     flame, fan, buzzer, test, ballArmed, fillLive;
   BinState state;
   LidState lidState;
   uint32_t opens, ackId;
@@ -90,10 +93,11 @@ Preferences prefs;
 // Latest sensor values (NAN = the sensor failed this time)
 // ---------------------------------------------------------------------
 float distanceCm = NAN;
+bool  fillLive   = false;        // distanceCm was measured with the lid open (shown only, never locks)
 float tempC      = NAN;
 float humidity   = NAN;
 int   gasRaw     = 0;
-bool  flame      = false;        // already false while the lid is open (sunlight)
+bool  flame      = false;        // a flame that counts (see readFlame and openFire)
 float handCm     = -1;           // HC-SR04 #2, -1 = nothing in front
 
 BinState state     = NORMAL;   // what the bin does (real state, or the test if it is more severe)
@@ -112,6 +116,7 @@ bool     testDropped  = false;
 LidLogic  lid;
 FullLogic fullLogic;
 FlameRun  flameRun;
+OpenFire  openFire;
 BallLogic ball;
 Servo     lidServo, ballServo;
 int       lidPos = LID_CLOSED_DEG;
@@ -137,6 +142,8 @@ int      histCount = 0, histHead = 0;
 uint32_t lastLoopMs = 0, lastDhtMs = 0, lastUploadMs = 0, lastWifiTryMs = 0;
 uint32_t lastFireSignMs = 0, lastGasHighMs = 0;
 bool     everUploaded = false;
+float    sentFill = NAN;         // fill % in the last upload, to send a change at once
+bool     sentLive = false;
 
 const char* okText(bool ok) { return ok ? "ok" : "REFUSED"; }
 
@@ -218,9 +225,20 @@ float readDistanceOnce(int trig, int echo, unsigned long timeoutUs) {
   return cm;
 }
 
+// 0 = empty, 100 = rubbish up to the space kept free for the fire ball
+// (same sum as bin_fill_pct() on the server). NAN = no measurement
+float fillPct() {
+  if (isnan(distanceCm)) return NAN;
+  float usable = th.emptyDepthCm - th.ballSpaceCm;
+  if (usable < 1) usable = th.emptyDepthCm;
+  float p = (th.emptyDepthCm - distanceCm) / usable * 100.0f;
+  return constrain(p, 0.0f, 100.0f);
+}
+
 // The two HC-SR04s take turns (never together): hand, fill, hand, fill ...
-// Hand = median of 3. Fill = median of 5, only while the lid is closed and still,
-// because the flap and the hand are in the way otherwise (the last value is kept).
+// Hand = median of 3. Fill = median of 5, only while the lid is still.
+// With the lid open a hand may be in the way: that value goes to the dashboard
+// (fillLive) but only a measurement with the lid closed may lock the bin as full.
 void updateSonars(uint32_t now) {
   static uint32_t lastMs = 0;
   static bool  handTurn = false;
@@ -240,13 +258,17 @@ void updateSonars(uint32_t now) {
     return;
   }
 
-  if (!lidIsClosed() || lidMoving() || now - lidClosedMs < LID_SETTLE_MS) {
-    tries = good = 0;                                    // start again after the lid closed
+  bool closed = lidIsClosed() && !lid.isOpen();
+  if (lidMoving() || (closed && now - lidClosedMs < LID_SETTLE_MS)) {
+    tries = good = 0;                                    // start again when the lid is still
+    fillLive = true;                                     // not checked with the lid closed yet
     return;
   }
+  if (!closed) fillLive = true;
   float d = readDistanceOnce(PIN_TRIG, PIN_ECHO, 25000UL);           // 25 ms = about 4 m
   if (!isnan(d)) v[good++] = d;
   if (++tries < 5) return;
+  if (closed) fillLive = false;
   if (good < 3) {
     distanceCm = NAN;                                    // too many misses = sensor problem
   } else {
@@ -257,8 +279,7 @@ void updateSonars(uint32_t now) {
       v[j + 1] = x;
     }
     distanceCm = v[good / 2];
-    float fill = (th.emptyDepthCm - distanceCm) / th.emptyDepthCm * 100.0f;
-    fullLogic.add(constrain(fill, 0.0f, 100.0f), th.fullPct);
+    if (closed) fullLogic.add(fillPct(), th.fullPct);
   }
   tries = good = 0;
 }
@@ -284,11 +305,17 @@ int readGas() {
   return (int)(sum / 8);
 }
 
-// Not counted while the lid is open and 2 s after it closed (sunlight)
-bool readFlame(uint32_t now) {
+// What the flame sensor itself says, lid open or not
+bool flameSensor() {
   int hits = 0;
   for (bool b : flameRing) hits += b ? 1 : 0;
-  return hits >= 3 && lidIsClosed() && now - lidClosedMs >= FLAME_AFTER_LID_MS;
+  return hits >= 3;
+}
+
+// Not counted while the lid is open and 2 s after it closed (sunlight).
+// A flame with the lid held open by a hand is judged by openFire instead.
+bool readFlame(uint32_t now) {
+  return flameSensor() && lidIsClosed() && now - lidClosedMs >= FLAME_AFTER_LID_MS;
 }
 
 void rememberTemp(float t, uint32_t now) {
@@ -321,6 +348,7 @@ void loadSaved() {
   th.uploadIntervalS = prefs.getInt("upl", th.uploadIntervalS);
   th.fullPct         = prefs.getInt("full", th.fullPct);
   th.emptyDepthCm    = prefs.getFloat("depth", th.emptyDepthCm);
+  th.ballSpaceCm     = prefs.getFloat("space", th.ballSpaceCm);
   ball.armed         = prefs.getBool("armed", true);     // a reboot does not forget a dropped ball
   lastCmdId          = prefs.getUInt("cmd", 0);
   prefs.end();
@@ -335,6 +363,7 @@ void saveThresholds() {
   prefs.putInt("upl", th.uploadIntervalS);
   prefs.putInt("full", th.fullPct);
   prefs.putFloat("depth", th.emptyDepthCm);
+  prefs.putFloat("space", th.ballSpaceCm);
   prefs.end();
 }
 
@@ -354,12 +383,13 @@ void applyThresholds(JsonObject t) {
   if (t["upload_interval_s"].is<int>())  n.uploadIntervalS = constrain(t["upload_interval_s"].as<int>(), 2, 300);
   if (t["full_pct"].is<int>())           n.fullPct         = constrain(t["full_pct"].as<int>(), 10, 100);
   if (t["empty_depth_cm"].is<float>())   n.emptyDepthCm    = constrain(t["empty_depth_cm"].as<float>(), 5.0f, 400.0f);
+  if (t["ball_space_cm"].is<float>())    n.ballSpaceCm     = constrain(t["ball_space_cm"].as<float>(), 0.0f, 100.0f);
 
   if (memcmp(&n, &th, sizeof(n)) != 0) {
     th = n;
     saveThresholds();
-    Serial.printf("New thresholds: gas %d, limit %.1f C, rise %.1f C in %d s, upload every %d s, full %d %%, depth %.1f cm\n",
-                  th.gasRaw, th.tempLimitC, th.tempRiseC, th.tempRiseWindowS, th.uploadIntervalS, th.fullPct, th.emptyDepthCm);
+    Serial.printf("New thresholds: gas %d, limit %.1f C, rise %.1f C in %d s, upload every %d s, full %d %%, depth %.1f cm, ball space %.1f cm\n",
+                  th.gasRaw, th.tempLimitC, th.tempRiseC, th.tempRiseWindowS, th.uploadIntervalS, th.fullPct, th.emptyDepthCm, th.ballSpaceCm);
   }
 }
 
@@ -457,6 +487,7 @@ void sendJob(const Job& j) {
   }
   if (j.upload) {
     putNumber(doc, "distance_cm", j.distanceCm, 0, 400);
+    doc["fill_live"] = j.fillLive;
     doc["gas_raw"] = j.gasRaw;
     doc["flame"]   = j.flame;
     putNumber(doc, "temp_c", j.tempC, -40, 80);
@@ -512,6 +543,7 @@ Job makeJob(bool upload) {
   Job j;
   j.upload     = upload;
   j.distanceCm = distanceCm;
+  j.fillLive   = fillLive;
   j.tempC      = tempC;
   j.humidity   = humidity;
   j.handCm     = handCm;
@@ -582,6 +614,10 @@ void handleAnswers(uint32_t now) {
 void updateNetwork(uint32_t now) {
   bool wifi = WiFi.status() == WL_CONNECTED;
   uint32_t interval = (state == NORMAL) ? (uint32_t)th.uploadIntervalS * 1000UL : HAZARD_UPLOAD_MS;
+  // the fill level changed, or a lid-open value is now confirmed with the lid closed
+  float fill = fillPct();
+  if (wifi && !isnan(fill) && now - lastUploadMs >= FILL_UPLOAD_MS
+      && (isnan(sentFill) || fabsf(fill - sentFill) >= FILL_CHANGE_PCT || (sentLive && !fillLive))) uploadNow = true;
   if (uploadNow || !everUploaded || now - lastUploadMs >= interval) {
     uploadNow    = false;
     everUploaded = true;
@@ -591,6 +627,8 @@ void updateNetwork(uint32_t now) {
       Serial.println("Upload skipped: no Wi-Fi (safety still works)");
       return;
     }
+    if (!isnan(fill)) sentFill = fill;
+    sentLive = fillLive;
     Job j = makeJob(true);
     xQueueOverwrite(jobQ, &j);   // only the newest reading matters
   } else if (wifi && now - lastPollMs >= TEST_POLL_MS && !netBusy && uxQueueMessagesWaiting(jobQ) == 0) {
@@ -605,10 +643,16 @@ void updateNetwork(uint32_t now) {
 // ---------------------------------------------------------------------
 void updateLidAndBall(uint32_t now) {
   // ---- lid decision (a fire locks it at once) ----
+  if (openFire.update(now, lid.state == LID_OPEN_HAND, flameSensor())) {
+    Serial.println(">>> FIRE with the lid open: alarm now, the lid shuts in 2 s, then the ball drops");
+    lastLoopMs = now;
+    safetyPass(now);                              // alarm and upload now, not at the next second
+  }
+  bool warn   = openFire.warning();               // the lid stays open a moment longer: hands out
   bool online = now - lastServerOkMs < OFFLINE_UNLOCK_MS;
   bool hand   = handCm >= 0 && handCm <= HAND_CM;
   LidState before = lid.state;
-  lid.update(now, state == FIRE, fullLogic.full, online, hand);
+  lid.update(now, state == FIRE && !warn, fullLogic.full, online, hand || warn);
   if (lid.beepNow) { beeping = true; beepMs = now; }
   if (lid.state != before) {
     Serial.printf(">>> Lid %s -> %s\n", LID_NAME[before], LID_NAME[lid.state]);
@@ -621,8 +665,9 @@ void updateLidAndBall(uint32_t now) {
   bool flameLong = flameRun.update(now, readFlame(now));
   bool confirmed = realState == FIRE && (flameLong || heatSign);
   bool testDrop  = state == FIRE && testMode == FIRE && testDropBall && !testDropped;
-  if (ball.armed && !ball.busy() && (confirmed || testDrop)) {
-    Serial.printf(">>> FIRE %s: dropping the fire ball\n", confirmed ? "CONFIRMED" : "TEST");
+  bool openDrop  = openFire.dropNow(lidIsClosed() && !lidMoving());
+  if (ball.armed && !ball.busy() && !warn && (confirmed || openDrop || testDrop)) {
+    Serial.printf(">>> FIRE %s: dropping the fire ball\n", confirmed || openDrop ? "CONFIRMED" : "TEST");
     if (testDrop) testDropped = true;
     ball.drop();
   }
@@ -730,8 +775,8 @@ void setup() {
 
   loadSaved();
   Serial.printf("\nSmart Bin %s  (%s)\n", FW_VERSION, BIN_ID);
-  Serial.printf("Thresholds: gas %d, limit %.1f C, rise %.1f C in %d s, upload every %d s, full %d %%, depth %.1f cm\n",
-                th.gasRaw, th.tempLimitC, th.tempRiseC, th.tempRiseWindowS, th.uploadIntervalS, th.fullPct, th.emptyDepthCm);
+  Serial.printf("Thresholds: gas %d, limit %.1f C, rise %.1f C in %d s, upload every %d s, full %d %%, depth %.1f cm, ball space %.1f cm\n",
+                th.gasRaw, th.tempLimitC, th.tempRiseC, th.tempRiseWindowS, th.uploadIntervalS, th.fullPct, th.emptyDepthCm, th.ballSpaceCm);
   Serial.printf("MQ-2 warming up for %d s (gas ignored until then)\n", MQ2_WARMUP_S);
   Serial.printf("Fire ball %s. Type help for the Serial commands\n", ball.armed ? "ARMED" : "RELEASED");
 
@@ -763,7 +808,7 @@ void setup() {
 void safetyPass(uint32_t now) {
   // ---- 1. read the sensors (the ultrasonics are measured in updateSonars) ----
   gasRaw = readGas();
-  flame  = readFlame(now);
+  flame  = readFlame(now) || openFire.active();
   if (now - lastDhtMs >= DHT_MS || lastDhtMs == 0) {
     lastDhtMs = now;
     float t = dht.readTemperature();
@@ -831,11 +876,12 @@ void safetyPass(uint32_t now) {
     localtime_r(&secs, &tmNow);
     strftime(clock, sizeof(clock), "%H:%M:%S", &tmNow);
   }
-  Serial.printf("[%s] dist %s cm | gas %d%s | flame %s | T %s C (rise %.1f) | H %s %% | %s%s | fan %s buzzer %s | lid %s | ball %s | wifi %s\n",
+  Serial.printf("[%s] dist %s cm (fill %.0f%%%s) | gas %d%s | flame %s | T %s C (rise %.1f) | H %s %% | %s%s | fan %s buzzer %s | lid %s | ball %s | wifi %s\n",
                 clock,
                 isnan(distanceCm) ? "--" : String(distanceCm, 1).c_str(),
+                fillPct(), fillLive ? ", lid not closed" : "",
                 gasRaw, warmingUp ? " (warm-up)" : "",
-                flame ? "YES" : "no",
+                flame ? "YES" : flameSensor() ? "SEEN (ignored: lid)" : "no",
                 isnan(tempC) ? "--" : String(tempC, 1).c_str(), rise,
                 isnan(humidity) ? "--" : String(humidity, 0).c_str(),
                 STATE_NAME[state], state != realState ? " (TEST)" : "", fanOn ? "ON" : "off", buzzerOn ? "ON" : "off",

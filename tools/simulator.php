@@ -14,7 +14,7 @@ require __DIR__ . '/../lib/auth.php';
 require_login();
 
 $bins = db_all($conn,
-    'SELECT bin_id, name, device_token, empty_depth_cm, fill_pct, is_demo,
+    'SELECT bin_id, name, device_token, empty_depth_cm, ball_space_cm, fill_pct, is_demo,
             last_temp_c, last_humidity, last_gas_raw, lid_opens
      FROM bins WHERE active = 1 ORDER BY bin_id');
 $real_bins = array_values(array_filter($bins, fn($b) => !$b['is_demo']));   // real bin test
@@ -24,6 +24,7 @@ $sim_bins = array_map(fn($b) => [
     'name'   => $b['name'],
     'token'  => $b['device_token'],
     'depth'  => (float)$b['empty_depth_cm'],
+    'space'  => (float)$b['ball_space_cm'],
     'fill'   => $b['fill_pct'] === null ? 20.0 : (float)$b['fill_pct'],
     // start from the bin's own latest values, so there is no sudden jump
     'temp'   => $b['last_temp_c'] === null ? 28.0 : (float)$b['last_temp_c'],
@@ -160,7 +161,7 @@ function reading(kind) {
   if (kind === 'hand') s.opens++;
 
   const fill = Math.max(0, s.fill + jitter(0.3));
-  let distance = Math.round(b.depth * (1 - fill / 100) * 10) / 10;
+  let distance = Math.round((b.depth - (b.depth - b.space) * fill / 100) * 10) / 10;
   // lid and fire ball, like firmware 1.3.0 (the ball drops on the 2nd fire reading)
   s.burning = kind === 'fire' ? s.burning + 1 : 0;
   if (s.burning >= 2) s.ball = 'RELEASED';

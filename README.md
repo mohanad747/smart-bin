@@ -20,7 +20,7 @@ the Settings page, no code changes.
 
 ```
 smart_bin/
-├── index.php              dashboard (one page, refreshes every 5 s)
+├── index.php              dashboard (one page, refreshes every 2 s)
 ├── login.php, logout.php
 ├── settings.php           bins, thresholds, alerts, laptop IP, password
 ├── config.sample.php      copy to config.php (config.php is not in git)
@@ -45,6 +45,7 @@ smart_bin/
 │   ├── migrate_1_1.sql    upgrade a 1.0 database (test mode columns)
 │   ├── migrate_1_2.sql    upgrade a 1.1 database (demo bins, app settings)
 │   ├── migrate_1_3.sql    upgrade a 1.2 database (lid, fire ball, commands)
+│   ├── migrate_1_4.sql    upgrade a 1.3 database (top space for the fire ball)
 │   └── reset_data.sql     clear readings/events before a demo (keeps bins, settings, users)
 ├── firmware/SmartBin/     ESP32 Arduino sketch (bin_logic.h = the lid and ball rules)
 ├── firmware/tests/        one small test sketch per wiring stage
@@ -70,7 +71,7 @@ smart_bin/
    ```
    (Press Enter at the password prompt if your MySQL root has no password.)
    Already have an older database? Import the ones you miss, in order, instead:
-   `sql/migrate_1_1.sql` (from 1.0), `migrate_1_2.sql` (from 1.1), `migrate_1_3.sql` (from 1.2).
+   `sql/migrate_1_1.sql` (from 1.0), `migrate_1_2.sql` (from 1.1), `migrate_1_3.sql` (from 1.2), `migrate_1_4.sql` (from 1.3).
 4. Copy `config.sample.php` to `config.php` and set the MySQL password in `'db' => ['pass' => ...]`.
 5. Open <http://localhost/smart_bin/> and log in:
    - user **admin**, password **SmartBin@2026**
@@ -193,8 +194,11 @@ hand sensor TRIG 23 / ECHO 22 (divider), lid servo 33, ball servo 13. Change the
    so people can still use the bin. The fire lock always stays.
 4. A hand or bag within 20 cm: open, closes 4 s after it leaves.
 
-The flame sensor is ignored while the lid is open and 2 s after it closes (sunlight). The fill level is
-only measured while the lid is closed.
+The flame sensor is ignored while the lid is open for emptying and 2 s after the lid closes (sunlight). With
+the lid opened by a hand, a flame seen for 3 s sounds the alarm; 2 s later the lid shuts and the fire ball
+drops. The fill level is measured all the time, but only a
+measurement with the lid closed can lock the bin as full or count as emptied (a hand may be in the way).
+100 % = rubbish up to the space kept free for the fire ball (Settings > Bins: *Top space for the ball*).
 
 **Fire ball**: the alarm (buzzer, fan off, lid locked, upload) starts on the first fire sign. The ball
 drops only when the fire is **confirmed**: flame seen for 3 s (short flickers allowed), or the
@@ -317,9 +321,10 @@ list, predictions and emptying with live, realistic data.
 - `lid` (CLOSED, OPEN_HAND, OPEN_SERVICE, LOCKED_FULL, LOCKED_FIRE), `ball` (ARMED, RELEASED),
   `hand_cm` (-1 = nothing near), `lid_opens` (count since start) are optional: firmware 1.1.0 without
   them still works, and the dashboard then shows no lid.
+- `fill_live` (optional): `true` = measured with the lid open; shown on the dashboard, not saved as a level.
 - `cmd_ack` + `cmd_result` (`done` / `refused`): the bin finished that command.
 - `test` (optional): `true` when the state comes from a test command, not the sensors.
-- **200** `{"ok":true,"thresholds":{"gas_raw":1800,"temp_limit_c":60,"temp_rise_c":5,"temp_rise_window_s":60,"upload_interval_s":10,"full_pct":90,"empty_depth_cm":40},"test":null,"cmd":null}`
+- **200** `{"ok":true,"thresholds":{"gas_raw":1800,"temp_limit_c":60,"temp_rise_c":5,"temp_rise_window_s":60,"upload_interval_s":10,"full_pct":90,"empty_depth_cm":25.4,"ball_space_cm":5.4},"test":null,"cmd":null}`
   — `test` is `{"mode":"FIRE","seconds_left":23,"drop_ball":false}` while a test is running, `cmd` is
   `{"id":41,"name":"lid_open"}` when the dashboard sent a command.
 - **401** `{"ok":false,"error":"invalid token"}`: wrong/missing token. Nothing saved.

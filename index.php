@@ -2,7 +2,7 @@
 // =====================================================================
 // Operator dashboard - one page (usability requirements 1 and 2).
 // The page itself is static; assets/dashboard.js fills it from
-// api/status.php every 5 seconds without reloading.
+// api/status.php every 2 seconds without reloading.
 // =====================================================================
 
 require __DIR__ . '/lib/auth.php';

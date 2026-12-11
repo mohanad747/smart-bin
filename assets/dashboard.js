@@ -1,9 +1,9 @@
 // =====================================================================
-// Smart Bin dashboard - polls api/status.php every 5 s and redraws.
+// Smart Bin dashboard - polls api/status.php every 2 s and redraws.
 // No page reloads (user experience requirement 2).
 // =====================================================================
 
-const POLL_MS    = 5000;    // status refresh
+const POLL_MS    = 2000;    // status refresh
 const HISTORY_MS = 30000;   // chart refresh
 
 let data = null;                                 // last reply of status.php
@@ -460,7 +460,7 @@ async function poll() {
     const selBin = data.bins.find(b => b.bin_id === selected);
     el('chartDemo').hidden = !(selBin && selBin.is_demo && selBin.time_scale > 1);
     line.className = 'right status-line';
-    line.textContent = 'Live · updated ' + data.now.slice(11) + ' · every 5 s';
+    line.textContent = 'Live · updated ' + data.now.slice(11) + ' · every 2 s';
   } catch (e) {
     line.className = 'right status-line bad';
     line.textContent = 'Server not reachable' + (lastOk ? ' · last update ' + ago(Math.round((Date.now() - lastOk) / 1000)) : '');

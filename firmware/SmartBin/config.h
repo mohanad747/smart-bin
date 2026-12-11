@@ -4,7 +4,7 @@
 // =====================================================================
 #pragma once
 
-#define FW_VERSION "1.3.2"
+#define FW_VERSION "1.4.0"
 
 // ---------------- pins ----------------
 #define PIN_TRIG     19   // HC-SR04 #1 (fill level) TRIG (3.3 V pulse is enough)
@@ -35,15 +35,17 @@
 #define FIRE_TONE_SWITCH_MS 500UL    // passive only: time on each tone
 #define FULL_BEEP_HZ       2000      // passive only: pitch of the two short "bin full" beeps
 
-// ---------------- servo angles (from t5_lid and t6_ball, WIRING.md) ----------------
-// Never use the ends (0 or 180): many SG90s cannot reach them, push against their
-// end stop, shake, get hot and break a gear. Stay inside SERVO_LOW .. SERVO_HIGH.
-#define SERVO_LOW_DEG     30
+// ---------------- servo angles ----------------
+// On the built bin both arms were fitted with the servo at 0 degrees (set with
+// tests/t0d_servo_fast "go 0", same 500..2400 us range as here), so 0 = lid closed
+// and 0 = ball hanging. If a servo hums or gets hot while it rests at 0, it is pushing
+// against its end stop: raise that angle by a few degrees.
+#define SERVO_LOW_DEG      0
 #define SERVO_HIGH_DEG   150
-#define LID_CLOSED_DEG    40
-#define LID_OPEN_DEG     135
-#define BALL_ARMED_DEG    45
-#define BALL_RELEASE_DEG 135
+#define LID_CLOSED_DEG     0
+#define LID_OPEN_DEG      80         // same 95 degree travel as before (was 40 -> 135)
+#define BALL_ARMED_DEG     0
+#define BALL_RELEASE_DEG  90         // same 90 degree travel as before (was 45 -> 135)
 #define SERVO_MIN_US     500
 #define SERVO_MAX_US    2400
 
@@ -62,6 +64,8 @@
 // ---------------- fire ball ----------------
 #define BALL_FLAME_MS       3000UL    // the ball drops after the flame was seen this long ...
 #define BALL_FLAME_GAP_MS   400UL     // ... (a real flame flickers: gaps up to this are allowed)
+#define OPEN_FIRE_WARN_MS   2000UL    // flame seen while a hand holds the lid open: alarm this long before
+                                      // the lid shuts (time to pull the hand out), then the ball drops
 #define BALL_HOLD_MS        1000UL    // stay at the release angle this long
 #define BALL_BACK_MS        600UL     // time to turn back to the armed angle
 
@@ -72,6 +76,8 @@
 #define DHT_MIN_C         -40.0     // the DHT22's own range: a value outside it is a bad reading
 #define DHT_MAX_C          80.0     // (loose power wire), never a fire
 #define HAZARD_UPLOAD_MS   2000UL   // while VAPOUR / FIRE: upload every 2 s (normal uses the server's interval)
+#define FILL_CHANGE_PCT       4      // fill changed by this many points: upload it now ...
+#define FILL_UPLOAD_MS     2000UL    // ... but not more often than this
 #define HTTP_TIMEOUT_MS    4000     // never wait longer than this for the server
 #define WIFI_RETRY_MS     15000UL   // try to reconnect every 15 s when Wi-Fi is down
 #define MQ2_WARMUP_S         60     // MQ-2 heater warm-up: gas is ignored before this (it reads high)
@@ -91,4 +97,5 @@
 #define DEF_TEMP_RISE_WIN_S    60
 #define DEF_UPLOAD_S           10
 #define DEF_FULL_PCT           90
-#define DEF_EMPTY_DEPTH_CM   40.0
+#define DEF_EMPTY_DEPTH_CM   25.4    // fill sensor to the bottom of the empty bin
+#define DEF_BALL_SPACE_CM     5.4    // of that, kept free at the top for the fire ball (100 % = the 20 cm below it)

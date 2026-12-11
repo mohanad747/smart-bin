@@ -40,11 +40,12 @@ if ($window < 600) {
 // Straight line from (fill_now - 15) up to fill_now, one reading every 2 minutes
 $fill_start = max(0, $fill_now - 15);
 $depth = (float)$bin['empty_depth_cm'];
+$space = (float)$bin['ball_space_cm'];
 $count = 0;
 for ($ago = $window; $ago > 0; $ago -= 120) {
     $fill = $fill_start + ($fill_now - $fill_start) * (1 - $ago / $window) + mt_rand(-5, 5) / 10;
     $fill = round(max(0, min(100, $fill)), 1);
-    $dist = round($depth * (1 - $fill / 100), 1);
+    $dist = round($depth - ($depth - $space) * $fill / 100, 1);
     $temp = round(31 + mt_rand(-3, 3) / 10, 1);
     db_exec($conn,
         "INSERT INTO readings (bin_id, distance_cm, fill_pct, gas_raw, flame, temp_c, humidity,
