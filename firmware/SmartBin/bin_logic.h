@@ -29,7 +29,7 @@ struct LidLogic {
   }
   void closeService() { service = false; }
 
-  // full = waste at the limit, online = server reached in the last 5 min
+  // full = waste at the limit, online = server reached in the last 2 min (OFFLINE_UNLOCK_MS)
   void update(uint32_t now, bool fire, bool full, bool online, bool hand) {
     beepNow = false;
     if (hand) { lastHandMs = now; handEver = true; }
@@ -39,7 +39,7 @@ struct LidLogic {
     LidState next;
     if (fire)                      next = LID_LOCKED_FIRE;         // 1. nothing opens it, not even the dashboard
     else if (service)              next = LID_OPEN_SERVICE;        // 2. allowed when full: that is the point
-    else if (full && online)       next = LID_LOCKED_FULL;         // 3. offline 5 min: people can still use the bin
+    else if (full && online)       next = LID_LOCKED_FULL;         // 3. offline 2 min: people can still use the bin
     else if (hand)                 next = LID_OPEN_HAND;           // 4.
     else if (state == LID_OPEN_HAND && now - lastHandMs < LID_CLOSE_DELAY_MS) next = LID_OPEN_HAND;
     else                           next = LID_CLOSED;              // 5.

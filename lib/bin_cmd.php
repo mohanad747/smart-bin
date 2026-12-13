@@ -61,3 +61,13 @@ function command_by(mysqli $conn, string $bin_id, string $name, int $within_s): 
          ORDER BY id DESC LIMIT 1", 'ssis', [$bin_id, $name, $within_s, $bin_id]);
     return $c['created_by'] ?? null;
 }
+
+// True while the bin's current FIRE event has been acknowledged on the dashboard:
+// the bin then silences its buzzer (13 Dec). Lid lock, fan off and the ball are not
+// affected. A new fire (more than 2 min later) is a new event and sounds again.
+function fire_silenced(mysqli $conn, string $bin_id): bool
+{
+    return db_one($conn,
+        "SELECT id FROM events WHERE bin_id = ? AND type = 'FIRE' AND ended_at IS NULL
+           AND acknowledged_at IS NOT NULL LIMIT 1", 's', [$bin_id]) !== null;
+}

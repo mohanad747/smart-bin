@@ -24,11 +24,13 @@ function maps_link(array $bin): string
 // $is_test = started from the Simulator page: clearly marked as a test.
 // $lid / $ball = what the bin reports (null = older firmware without them).
 function fire_message(array $bin, ?float $temp_c, string $time, bool $is_test = false,
-                      ?string $lid = null, ?string $ball = null): array
+                      ?string $lid = null, ?string $ball = null, ?string $offline_note = null): array
 {
     $temp = $temp_c === null ? 'not available' : number_format($temp_c, 1) . ' °C';
-    $subject = ($is_test ? 'TEST - ' : '') . "FIRE ALERT - {$bin['bin_id']} {$bin['name']}";
+    $subject = ($is_test ? 'TEST - ' : '') . "FIRE ALERT - {$bin['bin_id']} {$bin['name']}"
+             . ($offline_note !== null ? ' (while offline)' : '');
     $text = ($is_test ? "🧪 TEST ONLY - this is a drill, there is no real fire.\n" : '')
+          . ($offline_note !== null ? "⚠️ {$offline_note}\n" : '')
           . "🔥 FIRE ALERT - Smart Bin\n"
           . "Bin: {$bin['bin_id']} ({$bin['name']})\n"
           . "Location: {$bin['location_text']}\n"

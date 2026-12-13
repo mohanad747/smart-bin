@@ -123,6 +123,24 @@ function choice_in(array $in, string $key, array $allowed): ?string
     }
     return $v;
 }
+// --- a fire the server never saw live (the bin was offline), firmware 1.4.1 ---
+// {"start_ago_s":300,"end_ago_s":260,"peak_temp_c":31.2,"ball":true}: seconds before this upload
+$offline_fire = null;
+if (isset($in['offline_fire'])) {
+    if (!is_array($in['offline_fire'])) {
+        json_out(['ok' => false, 'error' => 'offline_fire must be an object'], 400);
+    }
+    $of = $in['offline_fire'];
+    $of_start = (int)number_in($of, 'start_ago_s', 0, 604800, false);
+    $of_end   = (int)number_in($of, 'end_ago_s', 0, 604800, false);
+    if ($of_end > $of_start) {
+        json_out(['ok' => false, 'error' => 'offline_fire: end_ago_s must not be more than start_ago_s'], 400);
+    }
+    $offline_fire = ['start' => $of_start, 'end' => $of_end,
+                     'peak' => number_in($of, 'peak_temp_c', -40, 80, true),
+                     'ball' => bool_in($of, 'ball')];
+}
+
 $lid  = choice_in($in, 'lid', ['CLOSED', 'OPEN_HAND', 'OPEN_SERVICE', 'LOCKED_FULL', 'LOCKED_FIRE']);
 $ball = choice_in($in, 'ball', ['ARMED', 'RELEASED']);
 $hand = number_in($in, 'hand_cm', -1, 400, true);
@@ -181,6 +199,7 @@ $bin_state = $rank[$server_state] > $rank[$state] ? $server_state : $state;
 
 $prev_fill   = $bin['fill_pct'] === null ? null : (float)$bin['fill_pct'];
 $fire_event  = null;   // set when a NEW fire event starts -> alert
+$offline_event = null; // fire the bin had while offline, saved now -> alert
 $send_full   = false;  // optional "bin full" message
 
 $conn->begin_transaction();
@@ -255,7 +274,9 @@ if ($lid !== null && $lid !== $old_lid) {
 $ball_released = ($ball === 'RELEASED' && $old_ball === 'ARMED');
 if ($ball_released) {
     lid_event($conn, $bin_id, 'BALL_RELEASED',
-        $bin_state === 'FIRE' ? 'Dropped into the fire' : 'Dropped by hand (Serial Monitor)', $is_test);
+        $bin_state === 'FIRE' ? 'Dropped into the fire'
+        : ($offline_fire !== null && $offline_fire['ball'] ? 'Dropped into a fire while the bin was offline'
+                                                            : 'Dropped by hand (Serial Monitor)'), $is_test);
 } elseif ($ball === 'ARMED' && $old_ball === 'RELEASED') {
     $by = command_by($conn, $bin_id, 'arm_ball', CMD_EXPIRE_S + 60);
     lid_event($conn, $bin_id, 'BALL_REARMED', $by ? "Re-armed by $by" : 'Re-armed at the bin');
@@ -312,6 +333,24 @@ if ($bin_state !== 'NORMAL') {
         $pg = (int)peak($open['peak_gas_raw'], $gas);
         db_exec($conn, 'UPDATE events SET peak_temp_c = ?, peak_gas_raw = ? WHERE id = ?',
             'dii', [$pt, $pg, $open['id']]);
+    }
+}
+
+// A fire the bin had while offline: save it as an ended FIRE event and alert once.
+// If the server already has a real fire at that time (it saw part of it), skip it.
+if ($offline_fire !== null) {
+    $dup = db_one($conn,
+        "SELECT id FROM events WHERE bin_id = ? AND type = 'FIRE' AND is_test = 0
+           AND started_at <= NOW() - INTERVAL ? SECOND + INTERVAL 15 SECOND
+           AND (ended_at IS NULL OR ended_at >= NOW() - INTERVAL ? SECOND - INTERVAL 15 SECOND)
+         LIMIT 1", 'sii', [$bin_id, $offline_fire['end'], $offline_fire['start']]);
+    if ($dup === null) {
+        db_exec($conn,
+            "INSERT INTO events (bin_id, type, started_at, ended_at, peak_temp_c, is_test, note)
+             VALUES (?, 'FIRE', NOW() - INTERVAL ? SECOND, NOW() - INTERVAL ? SECOND, ?, 0, ?)",
+            'siids', [$bin_id, $offline_fire['start'], $offline_fire['end'], $offline_fire['peak'],
+                      'While the bin was offline (reported when it came back)']);
+        $offline_event = $conn->insert_id;
     }
 }
 
@@ -436,7 +475,9 @@ $reply = json_encode(['ok' => true, 'thresholds' => [
     'full_pct'           => $th['full_pct'],
     'empty_depth_cm'     => $depth,              // the bin works out its own fill % for the full lock
     'ball_space_cm'      => $space,
-], 'test' => test_for_device($test), 'cmd' => $cmd]);
+], 'test' => test_for_device($test), 'cmd' => $cmd,
+    'silence' => fire_silenced($conn, $bin_id),   // fire acknowledged: buzzer off
+    'offline_fire_saved' => $offline_fire !== null]);   // fire acknowledged: buzzer off
 
 ignore_user_abort(true);     // keep running after the ESP32 hangs up
 http_response_code(200);
@@ -468,6 +509,19 @@ if ($fire_event !== null && $may_alert) {
     $results = send_alert($conn, $CONFIG, 'FIRE', $bin_id, $fire_event, $subject, $text);
     if (any_success($results)) {
         db_exec($conn, 'UPDATE events SET alert_sent = 1 WHERE id = ?', 'i', [$fire_event]);
+    }
+}
+
+// A fire the bin had while offline: one message now, saying when it happened
+if ($offline_event !== null && $may_alert) {
+    $from = date('H:i:s', time() - $offline_fire['start']);
+    $to   = date('H:i:s', time() - $offline_fire['end']);
+    [$subject, $text] = fire_message($bin, $offline_fire['peak'], date('Y-m-d H:i:s', time() - $offline_fire['start']),
+        false, null, $offline_fire['ball'] ? 'RELEASED' : null,
+        "The bin was offline: this fire happened from $from to $to and is reported now that the bin is back online.");
+    $results = send_alert($conn, $CONFIG, 'FIRE', $bin_id, $offline_event, $subject, $text);
+    if (any_success($results)) {
+        db_exec($conn, 'UPDATE events SET alert_sent = 1 WHERE id = ?', 'i', [$offline_event]);
     }
 }
 

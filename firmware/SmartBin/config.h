@@ -4,7 +4,7 @@
 // =====================================================================
 #pragma once
 
-#define FW_VERSION "1.4.0"
+#define FW_VERSION "1.4.1"
 
 // ---------------- pins ----------------
 #define PIN_TRIG     19   // HC-SR04 #1 (fill level) TRIG (3.3 V pulse is enough)
@@ -59,7 +59,7 @@
 #define FLAME_AFTER_LID_MS  2000UL    // ignore the flame sensor until 2 s after the lid closed (sunlight)
 #define FULL_BEEP_GAP_MS    5000UL    // at most one double beep every 5 s when locked full
 #define FULL_UNLOCK_PCT     5         // unlock when the fill is 5 points under "full" (no flapping at the edge)
-#define OFFLINE_UNLOCK_MS   300000UL  // 5 min without server contact: the full lock is off
+#define OFFLINE_UNLOCK_MS   120000UL  // 2 min without server contact: the full lock is off (was 5 min; 2 min for the demo, 13 Dec)
 
 // ---------------- fire ball ----------------
 #define BALL_FLAME_MS       3000UL    // the ball drops after the flame was seen this long ...

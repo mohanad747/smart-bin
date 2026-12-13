@@ -6,7 +6,7 @@
 //
 // Body (JSON):  {"bin_id":"BIN-01","token":"..."}
 //               + "cmd_ack":41,"cmd_result":"done"   after doing a command
-// Replies:      200 {"ok":true,"test":null,"cmd":null}
+// Replies:      200 {"ok":true,"test":null,"cmd":null,"silence":false}
 //               200 {"ok":true,"test":{"mode":"FIRE","seconds_left":23,"drop_ball":false},
 //                    "cmd":{"id":41,"name":"lid_open"}}
 //               401 {"ok":false,"error":"invalid token"}
@@ -34,4 +34,5 @@ if ($bin === null || !hash_equals($bin['device_token'], $token)) {
 
 ack_command($conn, $bin_id, $in);
 json_out(['ok' => true, 'test' => test_for_device(current_test($conn, $bin_id)),
-          'cmd' => next_command($conn, $bin_id)]);
+          'cmd' => next_command($conn, $bin_id),
+          'silence' => fire_silenced($conn, $bin_id)]);   // fire acknowledged: buzzer off

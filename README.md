@@ -190,7 +190,7 @@ hand sensor TRIG 23 / ECHO 22 (divider), lid servo 33, ball servo 13. Change the
 1. FIRE: closed and locked. Nothing opens it, not even the dashboard.
 2. "Open for emptying" from the dashboard: open until "Close lid" or 2 min. Allowed when full.
 3. Full (fill ≥ the *Full* threshold, 3 measurements in a row): locked, two short beeps when someone
-   comes near. Unlocks when the fill is 5 points lower. After 5 min without the server this lock is off,
+   comes near. Unlocks when the fill is 5 points lower. After 2 min without the server this lock is off,
    so people can still use the bin. The fire lock always stays.
 4. A hand or bag within 20 cm: open, closes 4 s after it leaves.
 

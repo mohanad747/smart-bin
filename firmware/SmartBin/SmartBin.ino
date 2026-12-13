@@ -76,11 +76,16 @@ struct Job {
   LidState lidState;
   uint32_t opens, ackId;
   bool     ackOk;
+  bool     ofSend, ofBall;           // a fire the server never saw (offline), see below
+  uint32_t ofStartAgoS, ofEndAgoS;
+  float    ofPeakC;
 };
 struct Answer {
   bool     upload;
   int      code;                   // HTTP code, or a negative HTTPClient error
   uint32_t ackId;                  // the command result this request carried
+  bool     fireReal;               // this upload said FIRE (a real one, not a test)
+  bool     ofSent;                 // this upload carried the offline fire report
   char*    body;                   // freed by the main loop
 };
 QueueHandle_t jobQ, answerQ;
@@ -104,6 +109,18 @@ BinState state     = NORMAL;   // what the bin does (real state, or the test if 
 BinState realState = NORMAL;   // from the sensors only (hold times work on this one)
 bool fanOn       = false;
 bool buzzerOn    = false;      // the fire alarm (the short "full" beeps are separate)
+bool alarmSilenced = false;    // this fire was acknowledged on the dashboard: buzzer quiet (13 Dec)
+
+// A real fire that no upload reached the server with (Wi-Fi or server down the whole
+// time). The bin keeps it and reports it with the next upload that gets through, so
+// the dashboard and the alerts still learn about it (13 Dec). Kept in RAM only: a
+// restart before the bin is back online loses the report (the ball state is kept).
+bool     ofPending  = false;   // waiting to be reported
+bool     ofSeen     = false;   // an upload during the current fire reached the server
+bool     ofBallAtStart = false;
+uint32_t ofStartMs  = 0, ofEndMs = 0;
+float    ofPeakC    = NAN;
+bool     ofBall     = false;   // the ball dropped during it
 
 // Test mode (from the Simulator page): NORMAL = no test running
 BinState testMode    = NORMAL;
@@ -503,6 +520,13 @@ void sendJob(const Job& j) {
     doc["rssi"]      = WiFi.RSSI();
     doc["fw"]        = FW_VERSION;
     doc["test"]      = j.test;
+    if (j.ofSend) {
+      JsonObject of = doc["offline_fire"].to<JsonObject>();
+      of["start_ago_s"] = j.ofStartAgoS;
+      of["end_ago_s"]   = j.ofEndAgoS;
+      if (!isnan(j.ofPeakC)) of["peak_temp_c"] = serialized(String(constrain(j.ofPeakC, -40.0f, 80.0f), 1));
+      of["ball"]        = j.ofBall;
+    }
   }
   String body;
   serializeJson(doc, body);
@@ -516,6 +540,8 @@ void sendJob(const Job& j) {
   Answer a;
   a.upload = j.upload;
   a.ackId  = j.ackId;
+  a.fireReal = j.upload && j.state == FIRE && !j.test;
+  a.ofSent   = j.ofSend;
   a.code   = http.POST(body);
   String reply = a.code > 0 ? http.getString() : "";
   http.end();
@@ -558,7 +584,37 @@ Job makeJob(bool upload) {
   j.ballArmed  = ball.armed;
   j.ackId      = ackId;
   j.ackOk      = lastCmdOk;
+  j.ofSend     = upload && ofPending;
+  if (j.ofSend) {
+    uint32_t now  = millis();
+    j.ofStartAgoS = (now - ofStartMs) / 1000;
+    j.ofEndAgoS   = (now - ofEndMs) / 1000;
+    j.ofPeakC     = ofPeakC;
+    j.ofBall      = ofBall;
+  }
   return j;
+}
+
+// Watch real fires: remember one that ends before any upload reached the server
+void trackOfflineFire(BinState before, uint32_t now) {
+  if (realState == FIRE && before != FIRE) {
+    if (!ofPending) {                       // a second offline fire joins the first report
+      ofStartMs = now;
+      ofPeakC   = NAN;
+      ofBall    = false;
+    }
+    ofSeen        = false;
+    ofBallAtStart = ball.armed;
+  }
+  if (realState == FIRE) {
+    if (!isnan(tempC) && (isnan(ofPeakC) || tempC > ofPeakC)) ofPeakC = tempC;
+    if (ofBallAtStart && !ball.armed) ofBall = true;
+  }
+  if (realState != FIRE && before == FIRE && !ofSeen) {
+    ofPending = true;
+    ofEndMs   = now;
+    Serial.println(">>> The server did not get this fire (offline): it is reported at the next upload that gets through");
+  }
 }
 
 // Command from the dashboard: {"id":41,"name":"lid_open"}
@@ -595,8 +651,16 @@ void handleAnswers(uint32_t now) {
         lastServerOkMs = now;
         if (a.ackId && a.ackId == ackId) ackId = 0;      // the server knows the result now
         if (r["thresholds"].is<JsonObject>()) applyThresholds(r["thresholds"].as<JsonObject>());
+        if (a.fireReal) { ofSeen = true; ofPending = false; }   // the server saw the fire live
+        if (a.ofSent && r["offline_fire_saved"] == true && ofPending) {
+          ofPending = false;
+          Serial.println(">>> Offline fire reported to the server");
+        }
         applyTest(r["test"]);
         applyCommand(r["cmd"], now);
+        bool quiet = state == FIRE && (r["silence"] | false);   // only for the fire that is on now
+        if (quiet && !alarmSilenced) Serial.println(">>> Fire acknowledged on the dashboard: buzzer off");
+        alarmSilenced = quiet;
       }
       if (a.upload) Serial.printf("Upload OK (%s)\n", STATE_NAME[state]);
     } else if (a.upload) {
@@ -847,7 +911,9 @@ void safetyPass(uint32_t now) {
   } else {
     realNext = NORMAL;
   }
+  BinState realBefore = realState;
   realState = realNext;
+  trackOfflineFire(realBefore, now);
 
   // A test from the dashboard only counts if it is MORE severe than what the
   // sensors see (a real fire during a gas test is still a fire).
@@ -856,9 +922,9 @@ void safetyPass(uint32_t now) {
 
   // ---- outputs: work without any network ----
   switch (next) {
-    case FIRE:   setFan(false); buzzerOn = true;  break;   // fan off: no air for the fire
-    case VAPOUR: setFan(true);  buzzerOn = false; break;   // vent the vapour out
-    default:     setFan(false); buzzerOn = false; break;
+    case FIRE:   setFan(false); buzzerOn = !alarmSilenced; break;   // fan off: no air for the fire
+    case VAPOUR: setFan(true);  buzzerOn = false; alarmSilenced = false; break;   // vent the vapour out
+    default:     setFan(false); buzzerOn = false; alarmSilenced = false; break;
   }
 
   if (next != state) {
