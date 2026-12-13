@@ -294,9 +294,12 @@ function num_box(string $name, string $label, $value, string $placeholder = '', 
         <?php foreach ($ips as $ip): ?>
           <tr><td><code><?= e($ip) ?></code>
                 <?= strpos($ip, '192.168.56.') === 0 ? '<span class="small muted">(VirtualBox)</span>' : '' ?></td>
-              <td><code>http://<?= e($ip . $app_path) ?></code></td></tr>
+              <td><code>https://<?= e($ip . $app_path) ?></code><br>
+                  <span class="small muted">or without encryption:</span> <code>http://<?= e($ip . $app_path) ?></code></td></tr>
         <?php endforeach; ?>
       </table>
+      <p class="small muted">HTTPS needs the server certificate made for this IP (on the laptop's own hotspot
+        always 192.168.137.1) and the CA certificate in the ESP32's <code>secrets.h</code>. See README, "HTTPS".</p>
     <?php endif; ?>
   </section>
 

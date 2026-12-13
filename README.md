@@ -367,23 +367,34 @@ opened when the dashboard notices it and closed by the next reading.
 - `config.php`, `lib/`, `sql/`, `firmware/` are blocked from the browser by `.htaccess`
 - Secrets (`config.php`, `firmware/SmartBin/secrets.h`) are in `.gitignore`
 
-### HTTPS for the final demo
-The report says readings travel over HTTPS. For local testing we use plain HTTP. To switch:
+### HTTPS (firmware 1.5.0)
+The bin and the dashboard can use HTTPS. It works on the laptop's own Windows Mobile Hotspot, whose
+address is always `192.168.137.1`, so one certificate keeps working wherever the demo is.
 
-**Server (XAMPP)**: Apache SSL is already set up in XAMPP (`https://localhost`) with a
-self-signed certificate. For the ESP32 the certificate should name the laptop IP:
-1. Create a certificate for the IP with OpenSSL (`C:\xampp\apache\bin\openssl.exe`), e.g.
-   `openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout server.key -out server.crt -subj "/CN=192.168.x.x" -addext "subjectAltName=IP:192.168.x.x"`
-2. Put them in `C:\xampp\apache\conf\ssl.crt\server.crt` and `ssl.key\server.key`, restart Apache.
-3. Add a firewall rule for port 443 (same as above).
+**Server (XAMPP, done once).** Apache already listens on port 443 (`conf/extra/httpd-ssl.conf`). Make a
+small certificate authority (CA) and a server certificate for the hotspot IP with
+`C:\xampp\apache\bin\openssl.exe` (in Git Bash put `MSYS_NO_PATHCONV=1` in front):
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out ca.key
+openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj "/CN=Smart Bin local CA" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca.crt
+openssl ecparam -name prime256v1 -genkey -noout -out server.key
+openssl req -new -key server.key -subj "/CN=192.168.137.1" -out server.csr
+printf "basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:192.168.137.1,IP:127.0.0.1,DNS:localhost\n" > server.ext
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 825 -sha256 -extfile server.ext -out server.crt
+```
+Copy `server.crt` to `C:\xampp\apache\conf\ssl.crt\` and `server.key` to `ssl.key\`, then restart Apache
+in the XAMPP Control Panel. Keep `ca.key` and `server.key` private (never in the repo). The Windows
+firewall must allow Apache (`httpd.exe`) or port 443. EC (P-256) keys are used because the ESP32 starts an
+EC connection much faster than an RSA one.
 
-**ESP32**:
-1. `SERVER_URL` → `https://192.168.x.x/smart_bin/api/ingest.php`
-2. In `upload()` use a `WiFiClientSecure` and pass it to `http.begin(client, SERVER_URL)`.
-3. Give it the certificate: `client.setCACert(SERVER_CERT)` with the contents of `server.crt`
-   pasted as a string in `secrets.h`. (`client.setInsecure()` encrypts but does not check who the
-   server is; use it only to test.)
-4. The TLS handshake takes about 1–2 s on the ESP32 and the HTTP timeout is 4 s, so it fits.
+**ESP32.** In `secrets.h` set `SERVER_URL` to `https://192.168.137.1/smart_bin/api/ingest.php` and paste
+`ca.crt` as `SERVER_CA_CERT` (see `secrets.example.h`). The bin then only talks to a server whose
+certificate was signed by that CA. The connection stays open between the 2 s polls, so the slow start of
+an encrypted connection (about 1 s) is rare. To go back to plain HTTP, use the `http://` URL again.
+
+**Browser.** `https://localhost/smart_bin/` or `https://192.168.137.1/smart_bin/`: the browser warns once
+because it does not know our CA (Advanced -> Continue), or import `ca.crt` into Windows as a trusted root.
 
 ---
 

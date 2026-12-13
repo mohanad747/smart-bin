@@ -4,7 +4,7 @@
 // =====================================================================
 #pragma once
 
-#define FW_VERSION "1.4.1"
+#define FW_VERSION "1.5.0"
 
 // ---------------- pins ----------------
 #define PIN_TRIG     19   // HC-SR04 #1 (fill level) TRIG (3.3 V pulse is enough)
@@ -83,6 +83,8 @@
 #define MQ2_WARMUP_S         60     // MQ-2 heater warm-up: gas is ignored before this (it reads high)
 #define TEST_POLL_MS       2000UL   // ask the server "any test or command for me?" this often
 #define TEST_POLL_TIMEOUT_MS 1500   // the poll is small: give up quickly so the loop never stalls
+#define HTTPS_POLL_TIMEOUT_MS 3000  // with https the first poll also opens the encrypted connection
+#define HTTPS_HANDSHAKE_S     5     // give up on a TLS start after this many seconds
 #define TEST_MAX_S          120     // a test never runs longer than this, whatever the server says
 
 // Hold times stop the state flickering on the edge of a threshold

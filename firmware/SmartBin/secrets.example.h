@@ -13,6 +13,17 @@
 // Windows Mobile Hotspot it is always 192.168.137.1.
 #define SERVER_URL    "http://192.168.1.10/smart_bin/api/ingest.php"
 
+// HTTPS (optional, firmware 1.5.0): use an https:// SERVER_URL and paste the CA
+// certificate that signed the server's certificate (README "HTTPS"). Without
+// SERVER_CA_CERT the data is still encrypted, but the server is not checked.
+// #define SERVER_URL    "https://192.168.137.1/smart_bin/api/ingest.php"
+// #define SERVER_CA_CERT server_ca_pem
+// static const char server_ca_pem[] = R"EOF(
+// -----BEGIN CERTIFICATE-----
+// ...
+// -----END CERTIFICATE-----
+// )EOF";
+
 // Must match the bin's row on the Settings page
 #define BIN_ID        "BIN-01"
 #define DEVICE_TOKEN  "paste-the-device-token-here"

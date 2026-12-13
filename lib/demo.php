@@ -187,7 +187,9 @@ function demo_tick(mysqli $conn, bool $force = false): void
 
         $speed  = demo_speed($conn);
         $hour   = demo_sim_hour($speed);
-        $url    = 'http://127.0.0.1:' . ($_SERVER['SERVER_PORT'] ?? 80) . app_url('api/ingest.php');
+        // inside the laptop only: plain HTTP on port 80 even when the page itself came over HTTPS
+        $https  = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+        $url    = 'http://127.0.0.1:' . ($https ? 80 : ($_SERVER['SERVER_PORT'] ?? 80)) . app_url('api/ingest.php');
         $bins   = db_all($conn,
             'SELECT *, TIMESTAMPDIFF(SECOND, last_seen, NOW()) AS ago FROM bins WHERE is_demo = 1 AND active = 1');
 

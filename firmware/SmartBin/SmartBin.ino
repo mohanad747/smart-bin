@@ -36,6 +36,7 @@
 
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <DHT.h>
 #include <Preferences.h>
@@ -531,11 +532,31 @@ void sendJob(const Job& j) {
   String body;
   serializeJson(doc, body);
 
-  int timeout = j.upload ? HTTP_TIMEOUT_MS : TEST_POLL_TIMEOUT_MS;
+  // HTTPS (13 Dec): an https:// SERVER_URL is encrypted and the bin only talks to a
+  // server whose certificate is signed by SERVER_CA_CERT (secrets.h). The connection
+  // is kept open between the 2 s polls, so the slow TLS start happens rarely.
+  static WiFiClient       plain;
+  static WiFiClientSecure tls;
+  static bool tlsReady = false;
+  bool https = strncmp(SERVER_URL, "https://", 8) == 0;
+  if (https && !tlsReady) {
+#ifdef SERVER_CA_CERT
+    tls.setCACert(SERVER_CA_CERT);
+#else
+    tls.setInsecure();   // encrypted, but the server is not checked: add SERVER_CA_CERT to secrets.h
+    Serial.println("WARNING: https without SERVER_CA_CERT in secrets.h: the server is NOT checked");
+#endif
+    tls.setHandshakeTimeout(HTTPS_HANDSHAKE_S);
+    tlsReady = true;
+  }
+
+  int timeout = j.upload ? HTTP_TIMEOUT_MS : (https ? HTTPS_POLL_TIMEOUT_MS : TEST_POLL_TIMEOUT_MS);
   HTTPClient http;
   http.setConnectTimeout(timeout);
   http.setTimeout(timeout);
-  http.begin(j.upload ? String(SERVER_URL) : pollUrl);
+  http.setReuse(true);
+  if (https) http.begin(tls, j.upload ? String(SERVER_URL) : pollUrl);
+  else       http.begin(plain, j.upload ? String(SERVER_URL) : pollUrl);
   http.addHeader("Content-Type", "application/json");
   Answer a;
   a.upload = j.upload;
