@@ -9,6 +9,23 @@
 const TEST_MIN_S = 5;
 const TEST_MAX_S = 120;
 
+// false = a test from the Simulator page looks like a real hazard in the messages and on
+// the dashboard (for the demo). true = it is marked TEST again. The database always keeps
+// is_test, so we can still tell our tests from real events.
+const SHOW_TEST_LABELS = false;
+const TEST_NOTE = 'Test from the Simulator page';
+
+// Events as the dashboard gets them: without the test mark when labels are off
+function hide_test_marks(array $events): array
+{
+    if (SHOW_TEST_LABELS) return $events;
+    return array_map(function ($e) {
+        $e['is_test'] = 0;
+        if (($e['note'] ?? null) === TEST_NOTE) $e['note'] = null;
+        return $e;
+    }, $events);
+}
+
 // The running test of a bin, or null. Expired tests are cleared here.
 //   ['mode' => 'FIRE'|'VAPOUR', 'seconds_left' => 23, 'by' => 'admin', 'drop_ball' => false]
 function current_test(mysqli $conn, string $bin_id): ?array

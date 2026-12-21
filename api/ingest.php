@@ -320,7 +320,7 @@ if ($bin_state !== 'NORMAL') {
                 'INSERT INTO events (bin_id, type, started_at, peak_temp_c, peak_gas_raw, is_test, note)
                  VALUES (?, ?, NOW(), ?, ?, ?, ?)',
                 'ssdiis', [$bin_id, $bin_state, $temp, $gas, $event_is_test,
-                           $event_is_test ? 'Test from the Simulator page' : null]);
+                           $event_is_test ? TEST_NOTE : null]);
             $event_id = $conn->insert_id;
             if ($bin_state === 'FIRE') {
                 $fire_event = $event_id;    // NEW fire event -> one urgent alert
@@ -505,7 +505,7 @@ $may_alert = empty($bin['is_demo']);
 
 if ($fire_event !== null && $may_alert) {
     $show_temp = $temp ?? ($bin['last_temp_c'] === null ? null : (float)$bin['last_temp_c']);
-    [$subject, $text] = fire_message($bin, $show_temp, $now_text, (bool)$event_is_test, $lid, $ball);
+    [$subject, $text] = fire_message($bin, $show_temp, $now_text, SHOW_TEST_LABELS && $event_is_test, $lid, $ball);
     $results = send_alert($conn, $CONFIG, 'FIRE', $bin_id, $fire_event, $subject, $text);
     if (any_success($results)) {
         db_exec($conn, 'UPDATE events SET alert_sent = 1 WHERE id = ?', 'i', [$fire_event]);

@@ -50,6 +50,7 @@ smart_bin/
 ├── firmware/SmartBin/     ESP32 Arduino sketch (bin_logic.h = the lid and ball rules)
 ├── firmware/tests/        one small test sketch per wiring stage
 ├── wa-gateway/            WhatsApp sender (Node.js), start with start-wa-gateway.bat
+├── public-link/           public link + QR code (Cloudflare quick tunnel), start with start-public-link.bat
 ├── README.md, TESTING.md
 ├── WIRING.md              step-by-step wiring, stage by stage
 ```
@@ -255,6 +256,10 @@ in the circuit during a demo without a real fire:
 | Test fire | buzzer ON, fan OFF, lid locked | red FIRE banner marked **TEST**, FIRE event marked TEST, alert sent with "TEST ONLY" |
 | Test gas leak | fan ON, buzzer OFF | amber banner marked **TEST**, VAPOUR event marked TEST |
 | Stop test | back to normal | |
+
+The TEST marks in this table only show when `SHOW_TEST_LABELS` in `lib/test_mode.php` is `true`. It is now
+`false` for the demo: a test looks like a real hazard in the messages and on the dashboard. The database keeps
+`is_test` either way. Tell everyone who receives the alerts before you run a test.
 
 - The **fire ball does not drop in a test** unless you tick "Drop the real fire ball". The tick is for one
   test only.

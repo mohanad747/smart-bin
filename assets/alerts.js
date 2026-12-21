@@ -189,6 +189,11 @@
       const j = await res.json();
       csrf = j.csrf;
       hazards = j.hazards.map(h => ({ ...h, id: Number(h.id) }));
+      // A hazard that is over is forgotten: gas that comes back within 2 min is the same event
+      // on the server (same id), but it must pop up again.
+      const now = new Set(hazards.map(h => h.id));
+      const kept = [...shownPopups].filter(id => now.has(id));
+      if (kept.length !== shownPopups.size) { shownPopups = new Set(kept); saveSet('sb_popups', shownPopups); }
       drawBar(); drawModal();
       document.body.classList.toggle('hazard', hazards.length > 0);
     } catch (e) { /* next try in 3 s */ }

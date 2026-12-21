@@ -3,3 +3,6 @@
     Require all denied
 </FilesMatch>
 Options -Indexes
+
+# The git folder is not for the browser
+RedirectMatch 404 "/\.git"

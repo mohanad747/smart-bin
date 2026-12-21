@@ -293,7 +293,7 @@ function binRow(b, stateCls) {
       <span class="chips">
         ${b.state !== 'NORMAL' ? `<span class="chip ${esc(b.state)}">${esc(b.state)}</span>` : ''}
         ${b.ball_state === 'RELEASED' ? '<span class="chip FIRE" title="Fire ball released, refill needed">Ball</span>' : ''}
-        ${b.test ? TEST_CHIP : ''}
+        ${b.test && data.show_test ? TEST_CHIP : ''}
         ${b.offline ? '<span class="chip OFFLINE">Offline</span>' : ''}
         ${b.is_demo ? DEMO_CHIP : ''}
       </span>
@@ -316,7 +316,7 @@ function drawCards() {
         ${b.is_demo ? DEMO_CHIP : ''}
         <span class="chip ${esc(b.state)}">${esc(b.state)}</span>
         ${b.offline ? '<span class="chip OFFLINE">Offline</span>' : ''}
-        ${b.test ? `${TEST_CHIP} <span class="small muted">${b.test.mode === 'FIRE' ? 'fire' : 'gas'} test, ${b.test.seconds_left} s left</span>` : ''}
+        ${b.test && data.show_test ? `${TEST_CHIP} <span class="small muted">${b.test.mode === 'FIRE' ? 'fire' : 'gas'} test, ${b.test.seconds_left} s left</span>` : ''}
       </div>
       <div class="small muted">${esc(b.location_text)}</div>
       <div class="cardbody">

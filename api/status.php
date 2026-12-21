@@ -168,6 +168,7 @@ json_out_then([
     'csrf'     => csrf_token(),
     'bins'     => $bins,
     'priority' => $priority,
-    'hazards'  => $hazards,
-    'events'   => $events,
+    'hazards'  => hide_test_marks($hazards),
+    'events'   => hide_test_marks($events),
+    'show_test' => SHOW_TEST_LABELS,     // false: the dashboard does not mark a running test
 ], fn() => demo_tick($conn));

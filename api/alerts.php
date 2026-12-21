@@ -7,6 +7,7 @@
 // =====================================================================
 
 require __DIR__ . '/../lib/auth.php';
+require __DIR__ . '/../lib/test_mode.php';
 require __DIR__ . '/../lib/demo.php';
 require_login(true);
 
@@ -28,5 +29,5 @@ json_out_then([
     'hazards' => array_map(fn($h) => $h + [
         'maps' => ($h['lat'] !== null && $h['lng'] !== null)
                   ? 'https://maps.google.com/?q=' . $h['lat'] . ',' . $h['lng'] : null,
-    ], $hazards),
+    ], hide_test_marks($hazards)),
 ], fn() => demo_tick($conn));
